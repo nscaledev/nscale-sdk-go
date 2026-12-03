@@ -98,32 +98,17 @@ func (e HealthStatusReason) Valid() bool {
 
 // Defines values for HeldReasonV2.
 const (
-	HeldReasonV2DestructionHold HeldReasonV2 = "destructionHold"
-	HeldReasonV2KeyInUse        HeldReasonV2 = "keyInUse"
-	HeldReasonV2NoConfirmation  HeldReasonV2 = "noConfirmation"
-	HeldReasonV2NoObservation   HeldReasonV2 = "noObservation"
-	HeldReasonV2NotArmed        HeldReasonV2 = "notArmed"
-	HeldReasonV2Quarantined     HeldReasonV2 = "quarantined"
-	HeldReasonV2RateCap         HeldReasonV2 = "rateCap"
-	HeldReasonV2Window          HeldReasonV2 = "window"
+	HeldReasonV2KeyInUse   HeldReasonV2 = "keyInUse"
+	HeldReasonV2Processing HeldReasonV2 = "processing"
+	HeldReasonV2Window     HeldReasonV2 = "window"
 )
 
 // Valid indicates whether the value is a known member of the HeldReasonV2 enum.
 func (e HeldReasonV2) Valid() bool {
 	switch e {
-	case HeldReasonV2DestructionHold:
-		return true
 	case HeldReasonV2KeyInUse:
 		return true
-	case HeldReasonV2NoConfirmation:
-		return true
-	case HeldReasonV2NoObservation:
-		return true
-	case HeldReasonV2NotArmed:
-		return true
-	case HeldReasonV2Quarantined:
-		return true
-	case HeldReasonV2RateCap:
+	case HeldReasonV2Processing:
 		return true
 	case HeldReasonV2Window:
 		return true
@@ -222,19 +207,17 @@ func (e KmsErrorV2Error) Valid() bool {
 // Defines values for KmsRefusalReasonV2.
 const (
 	KmsRefusalReasonV2DeletionNotAcknowledged KmsRefusalReasonV2 = "deletion_not_acknowledged"
-	KmsRefusalReasonV2Importing               KmsRefusalReasonV2 = "importing"
 	KmsRefusalReasonV2NotAvailable            KmsRefusalReasonV2 = "not_available"
 	KmsRefusalReasonV2ReferenceCapExceeded    KmsRefusalReasonV2 = "reference_cap_exceeded"
 	KmsRefusalReasonV2RotationCapExceeded     KmsRefusalReasonV2 = "rotation_cap_exceeded"
 	KmsRefusalReasonV2RotationRetryWindow     KmsRefusalReasonV2 = "rotation_retry_window"
+	KmsRefusalReasonV2TemporarilyUnavailable  KmsRefusalReasonV2 = "temporarily_unavailable"
 )
 
 // Valid indicates whether the value is a known member of the KmsRefusalReasonV2 enum.
 func (e KmsRefusalReasonV2) Valid() bool {
 	switch e {
 	case KmsRefusalReasonV2DeletionNotAcknowledged:
-		return true
-	case KmsRefusalReasonV2Importing:
 		return true
 	case KmsRefusalReasonV2NotAvailable:
 		return true
@@ -244,6 +227,8 @@ func (e KmsRefusalReasonV2) Valid() bool {
 		return true
 	case KmsRefusalReasonV2RotationRetryWindow:
 		return true
+	case KmsRefusalReasonV2TemporarilyUnavailable:
+		return true
 	default:
 		return false
 	}
@@ -251,18 +236,12 @@ func (e KmsRefusalReasonV2) Valid() bool {
 
 // Defines values for ProtectionModeV2.
 const (
-	ProtectionModeV2External ProtectionModeV2 = "external"
-	ProtectionModeV2Hsm      ProtectionModeV2 = "hsm"
 	ProtectionModeV2Software ProtectionModeV2 = "software"
 )
 
 // Valid indicates whether the value is a known member of the ProtectionModeV2 enum.
 func (e ProtectionModeV2) Valid() bool {
 	switch e {
-	case ProtectionModeV2External:
-		return true
-	case ProtectionModeV2Hsm:
-		return true
 	case ProtectionModeV2Software:
 		return true
 	default:
@@ -360,7 +339,6 @@ func (e ResourceProvisioningStatus) Valid() bool {
 // Defines values for VersionOriginV2.
 const (
 	VersionOriginV2Generated VersionOriginV2 = "generated"
-	VersionOriginV2Imported  VersionOriginV2 = "imported"
 )
 
 // Valid indicates whether the value is a known member of the VersionOriginV2 enum.
@@ -368,14 +346,12 @@ func (e VersionOriginV2) Valid() bool {
 	switch e {
 	case VersionOriginV2Generated:
 		return true
-	case VersionOriginV2Imported:
-		return true
 	default:
 		return false
 	}
 }
 
-// AlgorithmV2 A key's algorithm (Algorithm).
+// AlgorithmV2 A key's algorithm.
 type AlgorithmV2 string
 
 // Error Generic error message, compatible with oauth2.
@@ -412,55 +388,55 @@ type HealthStatusDetail struct {
 // platform and the same across all resources.
 type HealthStatusReason string
 
-// HeldReasonV2 Why the region holds a deleted key's destruction (HeldReason). A held key serves nothing; a hold delays only crypto-erase. keyInUse also marks a pendingDeletion key past its window that still has a reference, which stays cancellable until its references are gone.
+// HeldReasonV2 Why a key's material is not yet destroyed. window means the deletion's waiting period has not yet passed. keyInUse means consumers still reference a pendingDeletion key past its waiting period; it stays cancellable until its references are removed. processing means nscale is completing the destruction. A deleted key cannot be used while its destruction is pending.
 type HeldReasonV2 string
 
 // KeyDeletionV2 A key's deletion schedule. Present while the key is pendingDeletion or deleted.
 type KeyDeletionV2 struct {
-	// CancelDeadline scheduledAt plus windowDays. Until then cancelKeyDeletion succeeds; afterwards kms-core moves the key to deleted once it has no reference, and until then the key stays pendingDeletion and cancellable. The region destroys no material before this time and usually some time after it.
+	// CancelDeadline scheduledAt plus windowDays. Until then cancelKeyDeletion succeeds. Afterwards the key is deleted once no consumer references it, and stays cancellable until then. No key material is destroyed before this time.
 	CancelDeadline time.Time `json:"cancelDeadline"`
 
-	// ScheduledAt When kms-core moved the key into pendingDeletion. After a restore of kms-core, the import time.
+	// ScheduledAt When the key entered pendingDeletion.
 	ScheduledAt time.Time `json:"scheduledAt"`
 
-	// WindowDays The window in force, the one the customer set; after a restore of kms-core, the longer of the restored and the region's window.
+	// WindowDays The waiting period in days, at least the one requested.
 	WindowDays int `json:"windowDays"`
 }
 
-// KeyDesiredStateV2 The lifecycle state the customer's latest accepted call asked for (KeyDesiredState). kms-core judges each lifecycle call against it and realises it in the key's realised state.
+// KeyDesiredStateV2 The lifecycle state most recently requested for the key. Key actions are checked against it, and status.state follows it.
 type KeyDesiredStateV2 string
 
-// KeyDestructionV2 The region's destruction of a deleted key's material.
+// KeyDestructionV2 Destruction of a deleted key's material.
 type KeyDestructionV2 struct {
-	// DestroyedAt When the region's destroy executor recorded the key destroyed, having deleted every version of the key from the region's OpenBao, or found none because the vault's namespace was already removed. A destroyed key is unusable at once. Its material is irrecoverable once its last copy ages out, and until on-disk residue is bounded that residue is protected by the region's seal key. Present only once the region's KeyDestruction records its result.
+	// DestroyedAt When the key's material was destroyed. Absent until then.
 	DestroyedAt *time.Time `json:"destroyedAt,omitempty"`
 
-	// HeldReason Why the region holds a deleted key's destruction (HeldReason). A held key serves nothing; a hold delays only crypto-erase. keyInUse also marks a pendingDeletion key past its window that still has a reference, which stays cancellable until its references are gone.
+	// HeldReason Why a key's material is not yet destroyed. window means the deletion's waiting period has not yet passed. keyInUse means consumers still reference a pendingDeletion key past its waiting period; it stays cancellable until its references are removed. processing means nscale is completing the destruction. A deleted key cannot be used while its destruction is pending.
 	HeldReason *HeldReasonV2 `json:"heldReason,omitempty"`
 }
 
-// KeyEraseV2 Crypto-erase of a destroyed key. A destroyed key is unusable at once, and its material is irrecoverable once its last copy ages out. kms-core shows eraseDate only when every copy bound in the safety contract is verified, including the residue on the region's disks; until then eraseVerified is false, only destroyedAt is known, and that residue is protected by the region's seal key, not erased.
+// KeyEraseV2 Verification of when every copy of a destroyed key's material, backups included, is erased.
 type KeyEraseV2 struct {
-	// EraseDate The date by which every bounded copy of the key's material has aged out. Present only when eraseVerified is true.
+	// EraseDate The date by which every copy of the key's material, backups included, is erased. Present only when eraseVerified is true.
 	EraseDate *time.Time `json:"eraseDate,omitempty"`
 
-	// EraseVerified Whether every copy bound is verified.
+	// EraseVerified Whether the date by which every copy is erased is confirmed.
 	EraseVerified bool `json:"eraseVerified"`
 }
 
-// KeyRotationV2 A key's scheduled rotation, as a read returns it. Scheduled rotation does not count against the manual-rotation cap.
+// KeyRotationV2 A key's automatic rotation schedule. Automatic rotations do not count towards the manual rotation limit.
 type KeyRotationV2 struct {
-	// PeriodDays Days between scheduled rotations. The region rotates the key once its newest version is older.
+	// PeriodDays Days between automatic rotations. The key is rotated once its newest version is older than this.
 	PeriodDays *int `json:"periodDays,omitempty"`
 }
 
-// KeyRotationV2Write A key's scheduled rotation, as a create or update request sets it. Scheduled rotation does not count against the manual-rotation cap.
+// KeyRotationV2Write A key's automatic rotation schedule. Automatic rotations do not count towards the manual rotation limit.
 type KeyRotationV2Write struct {
-	// PeriodDays Days between scheduled rotations. The region rotates the key once its newest version is older.
+	// PeriodDays Days between automatic rotations. The key is rotated once its newest version is older than this.
 	PeriodDays *int `json:"periodDays,omitempty"`
 }
 
-// KeyStateV2 A key's realised lifecycle state (KeyState).
+// KeyStateV2 A key's current lifecycle state.
 type KeyStateV2 string
 
 // KeyV2Create A key creation request. algorithm defaults to aes256Gcm, protectionMode to software and origin to generated.
@@ -474,16 +450,16 @@ type KeyV2Create struct {
 
 // KeyV2CreateSpec A key's creation specification.
 type KeyV2CreateSpec struct {
-	// Algorithm A key's algorithm (Algorithm).
+	// Algorithm A key's algorithm.
 	Algorithm *AlgorithmV2 `json:"algorithm,omitempty"`
 
-	// Origin Where a key version's material came from (VersionOrigin). imported is reserved and refused with reason not_available.
+	// Origin Where a key version's material comes from.
 	Origin *VersionOriginV2 `json:"origin,omitempty"`
 
-	// ProtectionMode Where a key's material is protected (ProtectionMode). hsm and external are reserved and refused with reason not_available.
+	// ProtectionMode Where a key's material is protected.
 	ProtectionMode *ProtectionModeV2 `json:"protectionMode,omitempty"`
 
-	// Rotation A key's scheduled rotation, as a create or update request sets it. Scheduled rotation does not count against the manual-rotation cap.
+	// Rotation A key's automatic rotation schedule. Automatic rotations do not count towards the manual rotation limit.
 	Rotation *KeyRotationV2Write `json:"rotation,omitempty"`
 
 	// VaultId A resource ID, a UUIDv4 that is never reused.
@@ -498,79 +474,76 @@ type KeyV2Read struct {
 	// Spec A key's specification, the customer's intent.
 	Spec KeyV2Spec `json:"spec"`
 
-	// Status A key's realised lifecycle and its observed status in its region.
+	// Status A key's current state and status.
 	Status KeyV2Status `json:"status"`
 }
 
 // KeyV2Rotate A key rotation request.
 type KeyV2Rotate struct {
-	// Origin Where a key version's material came from (VersionOrigin). imported is reserved and refused with reason not_available.
+	// Origin Where a key version's material comes from.
 	Origin *VersionOriginV2 `json:"origin,omitempty"`
 }
 
 // KeyV2ScheduleDeletion A key deletion schedule request.
 type KeyV2ScheduleDeletion struct {
-	// AcknowledgeLossOfAccess Acknowledges that every consumer referencing the key loses access once it is deleted, and that every etcd snapshot taken under it becomes unrestorable. kms-core keeps no snapshot inventory, so it asks on every key, and refuses with deletion_not_acknowledged unless this is true, listing the key's references.
+	// AcknowledgeLossOfAccess Must be true. Confirms that once the key is deleted, every consumer that references it loses access and data encrypted under it, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. It is required on every deletion, because KMS cannot list all data encrypted under a key.
 	AcknowledgeLossOfAccess *bool `json:"acknowledgeLossOfAccess,omitempty"`
 
-	// WindowDays Days from the schedule until kms-core moves the key to deleted. The deletion can be cancelled until then.
+	// WindowDays The waiting period in days before the key is deleted. The deletion can be cancelled until it ends.
 	WindowDays int `json:"windowDays"`
 }
 
 // KeyV2Spec A key's specification, the customer's intent.
 type KeyV2Spec struct {
-	// Algorithm A key's algorithm (Algorithm).
+	// Algorithm A key's algorithm.
 	Algorithm AlgorithmV2 `json:"algorithm"`
 
-	// DesiredState The lifecycle state the customer's latest accepted call asked for (KeyDesiredState). kms-core judges each lifecycle call against it and realises it in the key's realised state.
+	// DesiredState The lifecycle state most recently requested for the key. Key actions are checked against it, and status.state follows it.
 	DesiredState KeyDesiredStateV2 `json:"desiredState"`
 
-	// ProtectionMode Where a key's material is protected (ProtectionMode). hsm and external are reserved and refused with reason not_available.
+	// ProtectionMode Where a key's material is protected.
 	ProtectionMode ProtectionModeV2 `json:"protectionMode"`
 
-	// Rotation A key's scheduled rotation, as a read returns it. Scheduled rotation does not count against the manual-rotation cap.
+	// Rotation A key's automatic rotation schedule. Automatic rotations do not count towards the manual rotation limit.
 	Rotation KeyRotationV2 `json:"rotation"`
 
 	// VaultId A resource ID, a UUIDv4 that is never reused.
 	VaultId ResourceIDV2 `json:"vaultId"`
 }
 
-// KeyV2Status A key's realised lifecycle and its observed status in its region.
+// KeyV2Status A key's current state and status.
 type KeyV2Status struct {
-	// CurrentVersion The highest version the region reports created. Absent until the first version is created.
+	// CurrentVersion The key's current version, used for new encryption. Absent until the first version is ready.
 	CurrentVersion *int `json:"currentVersion,omitempty"`
 
 	// Deletion A key's deletion schedule. Present while the key is pendingDeletion or deleted.
 	Deletion *KeyDeletionV2 `json:"deletion,omitempty"`
 
-	// Destruction The region's destruction of a deleted key's material.
+	// Destruction Destruction of a deleted key's material.
 	Destruction *KeyDestructionV2 `json:"destruction,omitempty"`
 
-	// EffectiveBy For a key whose latest applied change refuses cryptographic calls, a disable or a deletion, the time by which every consumer of the key stops writing under it: the Secret writes of every NKS cluster that references the key. It is the time the change committed to the region plus 4 minutes 10 seconds, the watch-delivery (10 seconds), NKS host runtime healthy-cache (30 seconds), write-DEK lifetime (3 minutes) and clock-skew (30 seconds) rows of the published disable bound (docs/architecture/safety-contract.md#published-disable-bound). Absent while such a change is accepted but not yet applied, when metadata.provisioningStatus reads provisioning, and absent for a key whose latest change serves calls. A stalled watch stretches it by up to the 10-minute coast. Running kube-apiservers keep serving Secrets they already hold until each restarts.
+	// EffectiveBy After a disable or deletion schedule is applied, the time by which it normally has fully taken effect. From then the key is not used for any cryptographic operation, and NKS clusters that reference it have stopped writing Secrets under it; a running cluster keeps serving Secrets it already holds until its API servers restart. The time can be later than when the field appears. Absent until the change is applied in the key's region; metadata.provisioningStatus can still read provisioning for a short time after it appears. Absent while the key's requested state is enabled.
 	EffectiveBy *time.Time `json:"effectiveBy,omitempty"`
 
-	// Erase Crypto-erase of a destroyed key. A destroyed key is unusable at once, and its material is irrecoverable once its last copy ages out. kms-core shows eraseDate only when every copy bound in the safety contract is verified, including the residue on the region's disks; until then eraseVerified is false, only destroyedAt is known, and that residue is protected by the region's seal key, not erased.
+	// Erase Verification of when every copy of a destroyed key's material, backups included, is erased.
 	Erase *KeyEraseV2 `json:"erase,omitempty"`
 
-	// LatestVersion The highest version the region has observed.
-	LatestVersion *int `json:"latestVersion,omitempty"`
-
-	// ManualRotations A key's use of its lifetime manual-rotation cap of 25 calls.
+	// ManualRotations A key's use of its lifetime limit of 25 manual rotations.
 	ManualRotations ManualRotationsV2 `json:"manualRotations"`
 
-	// NextRotationTime When the region next rotates the key on its schedule, the rotation period after its newest version's creation. Absent unless the key is enabled and below its version bound of 250, so a disabled or pendingDeletion key carries none.
+	// NextRotationTime When the key is next rotated automatically. Absent unless the key is enabled and holds fewer than 250 versions.
 	NextRotationTime *time.Time `json:"nextRotationTime,omitempty"`
 
-	// PendingRotations Accepted rotateKey calls the region has not yet answered. The region answers each by minting a new version, or discards it unminted if it observes the key disabled first.
+	// PendingRotations Rotations requested with rotateKey that are not yet complete. A rotation still pending when the key is disabled is discarded.
 	PendingRotations int `json:"pendingRotations"`
 
-	// References The consumers that reference the key, such as clusters.nks.nscale.com/<clusterID>. The key's region serves a consumer only while the key carries its reference, and the key's deletion completes only once its references are gone.
+	// References The consumers that use the key, such as clusters.nks.nscale.com/<clusterID>. A consumer can use the key only while it is listed, and the key's deletion completes only once the list is empty.
 	References *[]string `json:"references,omitempty"`
 
 	// RegionId The key's region, from its vault.
 	RegionId string `json:"regionId"`
 
-	// State A key's realised lifecycle state (KeyState).
+	// State A key's current lifecycle state.
 	State KeyStateV2 `json:"state"`
 }
 
@@ -585,28 +558,28 @@ type KeyV2Update struct {
 
 // KeyV2UpdateSpec A key's writable specification.
 type KeyV2UpdateSpec struct {
-	// Rotation A key's scheduled rotation, as a create or update request sets it. Scheduled rotation does not count against the manual-rotation cap.
+	// Rotation A key's automatic rotation schedule. Automatic rotations do not count towards the manual rotation limit.
 	Rotation *KeyRotationV2Write `json:"rotation,omitempty"`
 }
 
-// KeyVersionPhaseV2 A key version's realisation in its region (KeyVersionPhase). pending means the version is not yet observed in its region. lost means the region lacks the version's material after a restore or recovery; it is never recreated, and ciphertext under it cannot be decrypted.
+// KeyVersionPhaseV2 A key version's state. pending means the version is not yet ready. created means it is ready. lost means its material is no longer available; it is never recreated, and data encrypted under it cannot be decrypted.
 type KeyVersionPhaseV2 string
 
-// KeyVersionV2Read A key version. Version N is a non-exportable key in the region; the API never returns material.
+// KeyVersionV2Read A key version. Key material is never returned.
 type KeyVersionV2Read struct {
-	// AllocatedAt When Transit created the version, as the region observed it.
+	// AllocatedAt When the version was created.
 	AllocatedAt time.Time `json:"allocatedAt"`
 
-	// Current Whether this is the key's current version, the one Encrypt uses by default.
+	// Current Whether this is the key's current version, used for new encryption.
 	Current bool `json:"current"`
 
-	// Number The version number, which Transit allocates and never reuses within the key.
+	// Number The version number, unique within the key and never reused.
 	Number int `json:"number"`
 
-	// Origin Where a key version's material came from (VersionOrigin). imported is reserved and refused with reason not_available.
+	// Origin Where a key version's material comes from.
 	Origin VersionOriginV2 `json:"origin"`
 
-	// Phase A key version's realisation in its region (KeyVersionPhase). pending means the version is not yet observed in its region. lost means the region lacks the version's material after a restore or recovery; it is never recreated, and ciphertext under it cannot be decrypted.
+	// Phase A key version's state. pending means the version is not yet ready. created means it is ready. lost means its material is no longer available; it is never recreated, and data encrypted under it cannot be decrypted.
 	Phase KeyVersionPhaseV2 `json:"phase"`
 }
 
@@ -616,7 +589,7 @@ type KeyVersionsV2Read = []KeyVersionV2Read
 // KeysV2Read A list of keys.
 type KeysV2Read = []KeyV2Read
 
-// KmsErrorV2 A typed kms-core refusal. It carries the UNI error fields, error, error_description and trace_id, plus a machine-readable reason.
+// KmsErrorV2 A KMS refusal: the standard error fields and a machine-readable reason.
 type KmsErrorV2 struct {
 	// Error The UNI error code.
 	Error KmsErrorV2Error `json:"error"`
@@ -624,16 +597,16 @@ type KmsErrorV2 struct {
 	// ErrorDescription A customer-safe description of the refusal.
 	ErrorDescription string `json:"error_description"`
 
-	// Reason A typed kms-core refusal.
-	// not_available: a reserved value (hsm, external, imported), or a region where nscale KMS is not deployed.
-	// deletion_not_acknowledged: the deletion request does not set acknowledgeLossOfAccess, which states that every consumer referencing the key, listed in the description, loses access and that its etcd snapshots under the key become unrestorable.
-	// reference_cap_exceeded: the key already holds 1000 references.
-	// rotation_cap_exceeded: the key has spent its lifetime manual-rotation cap of 25 calls, or holds 250 versions and unanswered rotation requests together.
-	// rotation_retry_window: the key's newest rotation is younger than the retry window, so a retried rotate requests no second rotation; nothing was written, and the first call may already have requested its rotation.
-	// importing: kms-core has not finished importing the key's region's state after a restore of kms-core, and a lifecycle call, rotation, key creation or reference call waits until the import completes; retry after the time given.
+	// Reason Why KMS refused the request.
+	// not_available: KMS is not available in the region, or the request asks for a capability KMS does not offer.
+	// deletion_not_acknowledged: the deletion request does not set acknowledgeLossOfAccess; the error description lists the key's references.
+	// reference_cap_exceeded: the key already has 1000 references.
+	// rotation_cap_exceeded: the key has used its 25 manual rotations, or holds 250 versions including rotations in progress.
+	// rotation_retry_window: the previous rotateKey call was less than 30 seconds ago; nothing was changed, and an earlier call may already have rotated the key.
+	// temporarily_unavailable: the key's region is temporarily not accepting changes to its keys; nothing was changed, and a retry after the time given can succeed.
 	Reason KmsRefusalReasonV2 `json:"reason"`
 
-	// RetryAfter For importing, the time after which a retry can succeed.
+	// RetryAfter For temporarily_unavailable, the time after which a retry can succeed.
 	RetryAfter *time.Time `json:"retryAfter,omitempty"`
 
 	// TraceId Unique trace identifier for the request.
@@ -643,25 +616,25 @@ type KmsErrorV2 struct {
 // KmsErrorV2Error The UNI error code.
 type KmsErrorV2Error string
 
-// KmsRefusalReasonV2 A typed kms-core refusal.
-// not_available: a reserved value (hsm, external, imported), or a region where nscale KMS is not deployed.
-// deletion_not_acknowledged: the deletion request does not set acknowledgeLossOfAccess, which states that every consumer referencing the key, listed in the description, loses access and that its etcd snapshots under the key become unrestorable.
-// reference_cap_exceeded: the key already holds 1000 references.
-// rotation_cap_exceeded: the key has spent its lifetime manual-rotation cap of 25 calls, or holds 250 versions and unanswered rotation requests together.
-// rotation_retry_window: the key's newest rotation is younger than the retry window, so a retried rotate requests no second rotation; nothing was written, and the first call may already have requested its rotation.
-// importing: kms-core has not finished importing the key's region's state after a restore of kms-core, and a lifecycle call, rotation, key creation or reference call waits until the import completes; retry after the time given.
+// KmsRefusalReasonV2 Why KMS refused the request.
+// not_available: KMS is not available in the region, or the request asks for a capability KMS does not offer.
+// deletion_not_acknowledged: the deletion request does not set acknowledgeLossOfAccess; the error description lists the key's references.
+// reference_cap_exceeded: the key already has 1000 references.
+// rotation_cap_exceeded: the key has used its 25 manual rotations, or holds 250 versions including rotations in progress.
+// rotation_retry_window: the previous rotateKey call was less than 30 seconds ago; nothing was changed, and an earlier call may already have rotated the key.
+// temporarily_unavailable: the key's region is temporarily not accepting changes to its keys; nothing was changed, and a retry after the time given can succeed.
 type KmsRefusalReasonV2 string
 
 // KubernetesLabelValue A valid Kubernetes label value, typically used for resource names that can be
 // indexed in the database.
 type KubernetesLabelValue = string
 
-// ManualRotationsV2 A key's use of its lifetime manual-rotation cap of 25 calls.
+// ManualRotationsV2 A key's use of its lifetime limit of 25 manual rotations.
 type ManualRotationsV2 struct {
-	// Limit The per-key cap, 25.
+	// Limit The limit, 25.
 	Limit int `json:"limit"`
 
-	// Used Manual rotations spent.
+	// Used Manual rotations used.
 	Used int `json:"used"`
 }
 
@@ -772,7 +745,7 @@ type ProjectScopedResourceReadMetadata struct {
 	Tags *TagList `json:"tags,omitempty"`
 }
 
-// ProtectionModeV2 Where a key's material is protected (ProtectionMode). hsm and external are reserved and refused with reason not_available.
+// ProtectionModeV2 Where a key's material is protected.
 type ProtectionModeV2 string
 
 // ProvisioningStatusDetail Human-facing detail about the current provisioning state: a
@@ -930,7 +903,7 @@ type VaultV2CreateSpec struct {
 	// ProjectId The project that owns the vault. Immutable.
 	ProjectId string `json:"projectId"`
 
-	// RegionId The region every key of the vault lives in. Immutable.
+	// RegionId The region the vault and its keys are in. Immutable.
 	RegionId string `json:"regionId"`
 }
 
@@ -942,19 +915,19 @@ type VaultV2Read struct {
 	// Spec A vault's specification, the customer's intent.
 	Spec VaultV2Spec `json:"spec"`
 
-	// Status A vault's observed status beyond its metadata. metadata.provisioningStatus and healthStatus, with their details, are the vault's status in its region; a vault being deleted reads deprovisioning.
+	// Status A vault's status beyond its metadata. A vault being deleted reads deprovisioning.
 	Status VaultV2Status `json:"status"`
 }
 
 // VaultV2Spec A vault's specification, the customer's intent.
 type VaultV2Spec struct {
-	// RegionId The region every key of the vault lives in.
+	// RegionId The region the vault and its keys are in.
 	RegionId string `json:"regionId"`
 }
 
-// VaultV2Status A vault's observed status beyond its metadata. metadata.provisioningStatus and healthStatus, with their details, are the vault's status in its region; a vault being deleted reads deprovisioning.
+// VaultV2Status A vault's status beyond its metadata. A vault being deleted reads deprovisioning.
 type VaultV2Status struct {
-	// RemovedAt When the region first removed a deleted vault's OpenBao namespace, after every key in the vault was destroyed and the removal delay passed. Backups of the namespace age out within 17 days; its residue on the region's disks is protected by the region's seal key until that residue is bounded. Absent until then, and while it is absent the deleted vault keeps its kmsvaults quota allocation.
+	// RemovedAt When the vault's deletion completed. Absent until then, and while it is absent the vault keeps its kmsvaults quota unit.
 	RemovedAt *time.Time `json:"removedAt,omitempty"`
 }
 
@@ -967,7 +940,7 @@ type VaultV2Update struct {
 // VaultsV2Read A list of vaults.
 type VaultsV2Read = []VaultV2Read
 
-// VersionOriginV2 Where a key version's material came from (VersionOrigin). imported is reserved and refused with reason not_available.
+// VersionOriginV2 Where a key version's material comes from.
 type VersionOriginV2 string
 
 // KeyIDParameter A resource ID, a UUIDv4 that is never reused.
@@ -1000,9 +973,6 @@ type ConflictResponse = Error
 // ForbiddenResponse Generic error message, compatible with oauth2.
 type ForbiddenResponse = Error
 
-// ImportingResponse A typed kms-core refusal. It carries the UNI error fields, error, error_description and trace_id, plus a machine-readable reason.
-type ImportingResponse = KmsErrorV2
-
 // InternalServerErrorResponse Generic error message, compatible with oauth2.
 type InternalServerErrorResponse = Error
 
@@ -1021,7 +991,7 @@ type KeyVersionsV2Response = KeyVersionsV2Read
 // KeysV2Response A list of keys.
 type KeysV2Response = KeysV2Read
 
-// KmsUnprocessableResponse A typed kms-core refusal. It carries the UNI error fields, error, error_description and trace_id, plus a machine-readable reason.
+// KmsUnprocessableResponse A KMS refusal: the standard error fields and a machine-readable reason.
 type KmsUnprocessableResponse = KmsErrorV2
 
 // NotFoundResponse Generic error message, compatible with oauth2.
@@ -1029,6 +999,9 @@ type NotFoundResponse = Error
 
 // RequestEntityTooLargeResponse Generic error message, compatible with oauth2.
 type RequestEntityTooLargeResponse = Error
+
+// ServiceUnavailableResponse A KMS refusal: the standard error fields and a machine-readable reason.
+type ServiceUnavailableResponse = KmsErrorV2
 
 // UnauthorizedResponse Generic error message, compatible with oauth2.
 type UnauthorizedResponse = Error
@@ -1196,7 +1169,7 @@ type ClientInterface interface {
 
 	// CreateKeyWithBody Create key
 	//
-	// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1205,7 +1178,7 @@ type ClientInterface interface {
 
 	// CreateKey Create key
 	//
-	// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1214,14 +1187,14 @@ type ClientInterface interface {
 
 	// GetKey Get key
 	//
-	// Get a key with its lifecycle state, whether its region has realised its latest change (metadata.provisioningStatus), its destruction hold reason and its crypto-erase status.
+	// Get a key with its state, rotation, deletion schedule and destruction status.
 	//
 	// Corresponds with GET /api/v2/keys/{keyID} (the `GetKey` operationId).
 	GetKey(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateKeyWithBody Update key
 	//
-	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1230,7 +1203,7 @@ type ClientInterface interface {
 
 	// UpdateKey Update key
 	//
-	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1239,28 +1212,28 @@ type ClientInterface interface {
 
 	// CancelKeyDeletion Cancel key deletion
 	//
-	// Ask for a key whose desired state is pendingDeletion to leave the deletion track. The desired state becomes disabled, never enabled, and kms-core's controller moves the key to disabled, or to creating when no version of the key was ever realised, and then to disabled once one is; enableKey serves it again. A key whose desired state is not pendingDeletion refuses with 409, and so does a key whose state is already deleted; deletion is then irreversible.
+	// Cancel a key's scheduled deletion. The key returns to disabled, through creating if its first version is not yet ready, and enableKey makes it usable again. A key not pending deletion, or already deleted, is refused with 409.
 	//
 	// Corresponds with POST /api/v2/keys/{keyID}/canceldeletion (the `CancelKeyDeletion` operationId).
 	CancelKeyDeletion(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DisableKey Disable key
 	//
-	// Ask for the key to be disabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is enabled is accepted. The key's region refuses every cryptographic call for it once the change reaches its replicas, within 60 seconds of acceptance while kms-core reaches the region, under the published disable bound (docs/architecture/safety-contract.md#published-disable-bound), the sum of 20 seconds to apply the change to the region, 10 seconds of watch delivery and 30 seconds of clock skew. metadata.provisioningStatus reads provisioning until the region realises the change, and status.effectiveBy gives the time by which NKS Secret writes stop, 4 minutes 10 seconds after the apply commits. A key whose desired state is already disabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+	// Disable a key so it can no longer be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. The change is asynchronous and metadata.provisioningStatus reads provisioning while it is in progress. Once the change is applied in the key's region, status.effectiveBy gives the time by which the disable normally has fully taken effect. If the key's requested state is already disabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409.
 	//
 	// Corresponds with POST /api/v2/keys/{keyID}/disable (the `DisableKey` operationId).
 	DisableKey(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// EnableKey Enable key
 	//
-	// Ask for the key to be enabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is disabled is accepted, and kms-core's controller then enables it, or keeps it creating until a version is realised. A key whose desired state is already enabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+	// Enable a key so it can be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. A disabled key is enabled asynchronously; a key whose first version is not yet ready stays creating until it is. If the key's requested state is already enabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409; cancel the deletion first.
 	//
 	// Corresponds with POST /api/v2/keys/{keyID}/enable (the `EnableKey` operationId).
 	EnableKey(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RotateKeyWithBody Rotate key
 	//
-	// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+	// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1269,7 +1242,7 @@ type ClientInterface interface {
 
 	// RotateKey Rotate key
 	//
-	// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+	// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1278,7 +1251,7 @@ type ClientInterface interface {
 
 	// ScheduleKeyDeletionWithBody Schedule key deletion
 	//
-	// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+	// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1287,7 +1260,7 @@ type ClientInterface interface {
 
 	// ScheduleKeyDeletion Schedule key deletion
 	//
-	// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+	// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1296,7 +1269,7 @@ type ClientInterface interface {
 
 	// ListKeyVersions List key versions
 	//
-	// List every version of a key the region has observed, oldest first. Versions are read-only and kept until the key is destroyed.
+	// List a key's versions, oldest first. Versions are read-only.
 	//
 	// Corresponds with GET /api/v2/keys/{keyID}/versions (the `ListKeyVersions` operationId).
 	ListKeyVersions(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1310,7 +1283,7 @@ type ClientInterface interface {
 
 	// CreateVaultWithBody Create vault
 	//
-	// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1319,7 +1292,7 @@ type ClientInterface interface {
 
 	// CreateVault Create vault
 	//
-	// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1328,21 +1301,21 @@ type ClientInterface interface {
 
 	// DeleteVault Delete vault
 	//
-	// Delete a vault. The call succeeds only when every key in the vault has status.state deleted, and otherwise refuses with 409, whose description names how many keys are not yet deleted. Each key must first be scheduled for deletion with scheduleKeyDeletion and reach deleted, so a vault outlives its keys by their deletion windows, 7 to 30 days after each key's schedule, and for as long as any key keeps a reference. Until the vault's deletion is requested the vault is untouched, so a key pending deletion in it stays cancellable. The call itself removes nothing in the region. The vault then reads as deprovisioning until every key in it is destroyed and the region has removed its OpenBao namespace after a removal delay, or at once for a vault whose namespace never held key material, which status.removedAt records; until then the vault keeps its kmsvaults quota allocation, and afterwards it reads 404. Its ID is never reused. A repeated call on a vault being deleted returns 202.
+	// Delete a vault. Every key in the vault must be deleted first, with scheduleKeyDeletion and its waiting period; otherwise the call is refused with 409 and the error description says how many keys remain. The vault then reads deprovisioning until its deletion completes, keeps its kmsvaults quota unit until then, and afterwards returns 404. Vault IDs are never reused. Repeating the call on a vault being deleted returns 202.
 	//
 	// Corresponds with DELETE /api/v2/vaults/{vaultID} (the `DeleteVault` operationId).
 	DeleteVault(ctx context.Context, vaultID VaultIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetVault Get vault
 	//
-	// Get a vault. A vault being deleted stays readable with metadata.provisioningStatus deprovisioning until its region has removed its namespace.
+	// Get a vault. A vault being deleted reads deprovisioning until its deletion completes.
 	//
 	// Corresponds with GET /api/v2/vaults/{vaultID} (the `GetVault` operationId).
 	GetVault(ctx context.Context, vaultID VaultIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// UpdateVaultWithBody Update vault
 	//
-	// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+	// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1351,7 +1324,7 @@ type ClientInterface interface {
 
 	// UpdateVault Update vault
 	//
-	// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+	// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1378,7 +1351,7 @@ func (c *Client) ListKeys(ctx context.Context, params *ListKeysParams, reqEditor
 
 // CreateKeyWithBody Create key
 //
-// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1397,7 +1370,7 @@ func (c *Client) CreateKeyWithBody(ctx context.Context, contentType string, body
 
 // CreateKey Create key
 //
-// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1416,7 +1389,7 @@ func (c *Client) CreateKey(ctx context.Context, body CreateKeyJSONRequestBody, r
 
 // GetKey Get key
 //
-// Get a key with its lifecycle state, whether its region has realised its latest change (metadata.provisioningStatus), its destruction hold reason and its crypto-erase status.
+// Get a key with its state, rotation, deletion schedule and destruction status.
 //
 // Corresponds with GET /api/v2/keys/{keyID} (the `GetKey` operationId).
 func (c *Client) GetKey(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1433,7 +1406,7 @@ func (c *Client) GetKey(ctx context.Context, keyID KeyIDParameter, reqEditors ..
 
 // UpdateKeyWithBody Update key
 //
-// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1452,7 +1425,7 @@ func (c *Client) UpdateKeyWithBody(ctx context.Context, keyID KeyIDParameter, co
 
 // UpdateKey Update key
 //
-// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1471,7 +1444,7 @@ func (c *Client) UpdateKey(ctx context.Context, keyID KeyIDParameter, body Updat
 
 // CancelKeyDeletion Cancel key deletion
 //
-// Ask for a key whose desired state is pendingDeletion to leave the deletion track. The desired state becomes disabled, never enabled, and kms-core's controller moves the key to disabled, or to creating when no version of the key was ever realised, and then to disabled once one is; enableKey serves it again. A key whose desired state is not pendingDeletion refuses with 409, and so does a key whose state is already deleted; deletion is then irreversible.
+// Cancel a key's scheduled deletion. The key returns to disabled, through creating if its first version is not yet ready, and enableKey makes it usable again. A key not pending deletion, or already deleted, is refused with 409.
 //
 // Corresponds with POST /api/v2/keys/{keyID}/canceldeletion (the `CancelKeyDeletion` operationId).
 func (c *Client) CancelKeyDeletion(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1488,7 +1461,7 @@ func (c *Client) CancelKeyDeletion(ctx context.Context, keyID KeyIDParameter, re
 
 // DisableKey Disable key
 //
-// Ask for the key to be disabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is enabled is accepted. The key's region refuses every cryptographic call for it once the change reaches its replicas, within 60 seconds of acceptance while kms-core reaches the region, under the published disable bound (docs/architecture/safety-contract.md#published-disable-bound), the sum of 20 seconds to apply the change to the region, 10 seconds of watch delivery and 30 seconds of clock skew. metadata.provisioningStatus reads provisioning until the region realises the change, and status.effectiveBy gives the time by which NKS Secret writes stop, 4 minutes 10 seconds after the apply commits. A key whose desired state is already disabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+// Disable a key so it can no longer be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. The change is asynchronous and metadata.provisioningStatus reads provisioning while it is in progress. Once the change is applied in the key's region, status.effectiveBy gives the time by which the disable normally has fully taken effect. If the key's requested state is already disabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409.
 //
 // Corresponds with POST /api/v2/keys/{keyID}/disable (the `DisableKey` operationId).
 func (c *Client) DisableKey(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1505,7 +1478,7 @@ func (c *Client) DisableKey(ctx context.Context, keyID KeyIDParameter, reqEditor
 
 // EnableKey Enable key
 //
-// Ask for the key to be enabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is disabled is accepted, and kms-core's controller then enables it, or keeps it creating until a version is realised. A key whose desired state is already enabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+// Enable a key so it can be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. A disabled key is enabled asynchronously; a key whose first version is not yet ready stays creating until it is. If the key's requested state is already enabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409; cancel the deletion first.
 //
 // Corresponds with POST /api/v2/keys/{keyID}/enable (the `EnableKey` operationId).
 func (c *Client) EnableKey(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1522,7 +1495,7 @@ func (c *Client) EnableKey(ctx context.Context, keyID KeyIDParameter, reqEditors
 
 // RotateKeyWithBody Rotate key
 //
-// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1541,7 +1514,7 @@ func (c *Client) RotateKeyWithBody(ctx context.Context, keyID KeyIDParameter, co
 
 // RotateKey Rotate key
 //
-// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1560,7 +1533,7 @@ func (c *Client) RotateKey(ctx context.Context, keyID KeyIDParameter, body Rotat
 
 // ScheduleKeyDeletionWithBody Schedule key deletion
 //
-// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1579,7 +1552,7 @@ func (c *Client) ScheduleKeyDeletionWithBody(ctx context.Context, keyID KeyIDPar
 
 // ScheduleKeyDeletion Schedule key deletion
 //
-// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1598,7 +1571,7 @@ func (c *Client) ScheduleKeyDeletion(ctx context.Context, keyID KeyIDParameter, 
 
 // ListKeyVersions List key versions
 //
-// List every version of a key the region has observed, oldest first. Versions are read-only and kept until the key is destroyed.
+// List a key's versions, oldest first. Versions are read-only.
 //
 // Corresponds with GET /api/v2/keys/{keyID}/versions (the `ListKeyVersions` operationId).
 func (c *Client) ListKeyVersions(ctx context.Context, keyID KeyIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1632,7 +1605,7 @@ func (c *Client) ListVaults(ctx context.Context, params *ListVaultsParams, reqEd
 
 // CreateVaultWithBody Create vault
 //
-// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1651,7 +1624,7 @@ func (c *Client) CreateVaultWithBody(ctx context.Context, contentType string, bo
 
 // CreateVault Create vault
 //
-// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1670,7 +1643,7 @@ func (c *Client) CreateVault(ctx context.Context, body CreateVaultJSONRequestBod
 
 // DeleteVault Delete vault
 //
-// Delete a vault. The call succeeds only when every key in the vault has status.state deleted, and otherwise refuses with 409, whose description names how many keys are not yet deleted. Each key must first be scheduled for deletion with scheduleKeyDeletion and reach deleted, so a vault outlives its keys by their deletion windows, 7 to 30 days after each key's schedule, and for as long as any key keeps a reference. Until the vault's deletion is requested the vault is untouched, so a key pending deletion in it stays cancellable. The call itself removes nothing in the region. The vault then reads as deprovisioning until every key in it is destroyed and the region has removed its OpenBao namespace after a removal delay, or at once for a vault whose namespace never held key material, which status.removedAt records; until then the vault keeps its kmsvaults quota allocation, and afterwards it reads 404. Its ID is never reused. A repeated call on a vault being deleted returns 202.
+// Delete a vault. Every key in the vault must be deleted first, with scheduleKeyDeletion and its waiting period; otherwise the call is refused with 409 and the error description says how many keys remain. The vault then reads deprovisioning until its deletion completes, keeps its kmsvaults quota unit until then, and afterwards returns 404. Vault IDs are never reused. Repeating the call on a vault being deleted returns 202.
 //
 // Corresponds with DELETE /api/v2/vaults/{vaultID} (the `DeleteVault` operationId).
 func (c *Client) DeleteVault(ctx context.Context, vaultID VaultIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1687,7 +1660,7 @@ func (c *Client) DeleteVault(ctx context.Context, vaultID VaultIDParameter, reqE
 
 // GetVault Get vault
 //
-// Get a vault. A vault being deleted stays readable with metadata.provisioningStatus deprovisioning until its region has removed its namespace.
+// Get a vault. A vault being deleted reads deprovisioning until its deletion completes.
 //
 // Corresponds with GET /api/v2/vaults/{vaultID} (the `GetVault` operationId).
 func (c *Client) GetVault(ctx context.Context, vaultID VaultIDParameter, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1704,7 +1677,7 @@ func (c *Client) GetVault(ctx context.Context, vaultID VaultIDParameter, reqEdit
 
 // UpdateVaultWithBody Update vault
 //
-// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1723,7 +1696,7 @@ func (c *Client) UpdateVaultWithBody(ctx context.Context, vaultID VaultIDParamet
 
 // UpdateVault Update vault
 //
-// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2493,7 +2466,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateKeyWithBodyWithResponse Create key
 	//
-	// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2502,7 +2475,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateKeyWithResponse Create key
 	//
-	// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2511,7 +2484,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetKeyWithResponse Get key
 	//
-	// Get a key with its lifecycle state, whether its region has realised its latest change (metadata.provisioningStatus), its destruction hold reason and its crypto-erase status.
+	// Get a key with its state, rotation, deletion schedule and destruction status.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2520,7 +2493,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateKeyWithBodyWithResponse Update key
 	//
-	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2529,7 +2502,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateKeyWithResponse Update key
 	//
-	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+	// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2538,7 +2511,7 @@ type ClientWithResponsesInterface interface {
 
 	// CancelKeyDeletionWithResponse Cancel key deletion
 	//
-	// Ask for a key whose desired state is pendingDeletion to leave the deletion track. The desired state becomes disabled, never enabled, and kms-core's controller moves the key to disabled, or to creating when no version of the key was ever realised, and then to disabled once one is; enableKey serves it again. A key whose desired state is not pendingDeletion refuses with 409, and so does a key whose state is already deleted; deletion is then irreversible.
+	// Cancel a key's scheduled deletion. The key returns to disabled, through creating if its first version is not yet ready, and enableKey makes it usable again. A key not pending deletion, or already deleted, is refused with 409.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2547,7 +2520,7 @@ type ClientWithResponsesInterface interface {
 
 	// DisableKeyWithResponse Disable key
 	//
-	// Ask for the key to be disabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is enabled is accepted. The key's region refuses every cryptographic call for it once the change reaches its replicas, within 60 seconds of acceptance while kms-core reaches the region, under the published disable bound (docs/architecture/safety-contract.md#published-disable-bound), the sum of 20 seconds to apply the change to the region, 10 seconds of watch delivery and 30 seconds of clock skew. metadata.provisioningStatus reads provisioning until the region realises the change, and status.effectiveBy gives the time by which NKS Secret writes stop, 4 minutes 10 seconds after the apply commits. A key whose desired state is already disabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+	// Disable a key so it can no longer be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. The change is asynchronous and metadata.provisioningStatus reads provisioning while it is in progress. Once the change is applied in the key's region, status.effectiveBy gives the time by which the disable normally has fully taken effect. If the key's requested state is already disabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2556,7 +2529,7 @@ type ClientWithResponsesInterface interface {
 
 	// EnableKeyWithResponse Enable key
 	//
-	// Ask for the key to be enabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is disabled is accepted, and kms-core's controller then enables it, or keeps it creating until a version is realised. A key whose desired state is already enabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+	// Enable a key so it can be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. A disabled key is enabled asynchronously; a key whose first version is not yet ready stays creating until it is. If the key's requested state is already enabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409; cancel the deletion first.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2565,7 +2538,7 @@ type ClientWithResponsesInterface interface {
 
 	// RotateKeyWithBodyWithResponse Rotate key
 	//
-	// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+	// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2574,7 +2547,7 @@ type ClientWithResponsesInterface interface {
 
 	// RotateKeyWithResponse Rotate key
 	//
-	// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+	// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2583,7 +2556,7 @@ type ClientWithResponsesInterface interface {
 
 	// ScheduleKeyDeletionWithBodyWithResponse Schedule key deletion
 	//
-	// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+	// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2592,7 +2565,7 @@ type ClientWithResponsesInterface interface {
 
 	// ScheduleKeyDeletionWithResponse Schedule key deletion
 	//
-	// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+	// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2601,7 +2574,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListKeyVersionsWithResponse List key versions
 	//
-	// List every version of a key the region has observed, oldest first. Versions are read-only and kept until the key is destroyed.
+	// List a key's versions, oldest first. Versions are read-only.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2619,7 +2592,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateVaultWithBodyWithResponse Create vault
 	//
-	// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2628,7 +2601,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateVaultWithResponse Create vault
 	//
-	// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+	// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2637,7 +2610,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteVaultWithResponse Delete vault
 	//
-	// Delete a vault. The call succeeds only when every key in the vault has status.state deleted, and otherwise refuses with 409, whose description names how many keys are not yet deleted. Each key must first be scheduled for deletion with scheduleKeyDeletion and reach deleted, so a vault outlives its keys by their deletion windows, 7 to 30 days after each key's schedule, and for as long as any key keeps a reference. Until the vault's deletion is requested the vault is untouched, so a key pending deletion in it stays cancellable. The call itself removes nothing in the region. The vault then reads as deprovisioning until every key in it is destroyed and the region has removed its OpenBao namespace after a removal delay, or at once for a vault whose namespace never held key material, which status.removedAt records; until then the vault keeps its kmsvaults quota allocation, and afterwards it reads 404. Its ID is never reused. A repeated call on a vault being deleted returns 202.
+	// Delete a vault. Every key in the vault must be deleted first, with scheduleKeyDeletion and its waiting period; otherwise the call is refused with 409 and the error description says how many keys remain. The vault then reads deprovisioning until its deletion completes, keeps its kmsvaults quota unit until then, and afterwards returns 404. Vault IDs are never reused. Repeating the call on a vault being deleted returns 202.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2646,7 +2619,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetVaultWithResponse Get vault
 	//
-	// Get a vault. A vault being deleted stays readable with metadata.provisioningStatus deprovisioning until its region has removed its namespace.
+	// Get a vault. A vault being deleted reads deprovisioning until its deletion completes.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2655,7 +2628,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateVaultWithBodyWithResponse Update vault
 	//
-	// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+	// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2664,7 +2637,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateVaultWithResponse Update vault
 	//
-	// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+	// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2773,7 +2746,7 @@ type CreateKeyResponse struct {
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *InternalServerErrorResponse
 	// JSON503 the response for an HTTP 503 `application/json` response
-	JSON503 *ImportingResponse
+	JSON503 *ServiceUnavailableResponse
 	// Headers202 the parsed response headers for an HTTP 202 response
 	Headers202 *CreateKeyResponse202Headers
 	// Headers503 the parsed response headers for an HTTP 503 response
@@ -2826,7 +2799,7 @@ func (r CreateKeyResponse) GetJSON500() *InternalServerErrorResponse {
 }
 
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
-func (r CreateKeyResponse) GetJSON503() *ImportingResponse {
+func (r CreateKeyResponse) GetJSON503() *ServiceUnavailableResponse {
 	return r.JSON503
 }
 
@@ -3048,7 +3021,7 @@ type CancelKeyDeletionResponse struct {
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *InternalServerErrorResponse
 	// JSON503 the response for an HTTP 503 `application/json` response
-	JSON503 *ImportingResponse
+	JSON503 *ServiceUnavailableResponse
 	// Headers503 the parsed response headers for an HTTP 503 response
 	Headers503 *CancelKeyDeletionResponse503Headers
 }
@@ -3089,7 +3062,7 @@ func (r CancelKeyDeletionResponse) GetJSON500() *InternalServerErrorResponse {
 }
 
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
-func (r CancelKeyDeletionResponse) GetJSON503() *ImportingResponse {
+func (r CancelKeyDeletionResponse) GetJSON503() *ServiceUnavailableResponse {
 	return r.JSON503
 }
 
@@ -3145,7 +3118,7 @@ type DisableKeyResponse struct {
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *InternalServerErrorResponse
 	// JSON503 the response for an HTTP 503 `application/json` response
-	JSON503 *ImportingResponse
+	JSON503 *ServiceUnavailableResponse
 	// Headers503 the parsed response headers for an HTTP 503 response
 	Headers503 *DisableKeyResponse503Headers
 }
@@ -3186,7 +3159,7 @@ func (r DisableKeyResponse) GetJSON500() *InternalServerErrorResponse {
 }
 
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
-func (r DisableKeyResponse) GetJSON503() *ImportingResponse {
+func (r DisableKeyResponse) GetJSON503() *ServiceUnavailableResponse {
 	return r.JSON503
 }
 
@@ -3242,7 +3215,7 @@ type EnableKeyResponse struct {
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *InternalServerErrorResponse
 	// JSON503 the response for an HTTP 503 `application/json` response
-	JSON503 *ImportingResponse
+	JSON503 *ServiceUnavailableResponse
 	// Headers503 the parsed response headers for an HTTP 503 response
 	Headers503 *EnableKeyResponse503Headers
 }
@@ -3283,7 +3256,7 @@ func (r EnableKeyResponse) GetJSON500() *InternalServerErrorResponse {
 }
 
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
-func (r EnableKeyResponse) GetJSON503() *ImportingResponse {
+func (r EnableKeyResponse) GetJSON503() *ServiceUnavailableResponse {
 	return r.JSON503
 }
 
@@ -3343,7 +3316,7 @@ type RotateKeyResponse struct {
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *InternalServerErrorResponse
 	// JSON503 the response for an HTTP 503 `application/json` response
-	JSON503 *ImportingResponse
+	JSON503 *ServiceUnavailableResponse
 	// Headers503 the parsed response headers for an HTTP 503 response
 	Headers503 *RotateKeyResponse503Headers
 }
@@ -3394,7 +3367,7 @@ func (r RotateKeyResponse) GetJSON500() *InternalServerErrorResponse {
 }
 
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
-func (r RotateKeyResponse) GetJSON503() *ImportingResponse {
+func (r RotateKeyResponse) GetJSON503() *ServiceUnavailableResponse {
 	return r.JSON503
 }
 
@@ -3454,7 +3427,7 @@ type ScheduleKeyDeletionResponse struct {
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *InternalServerErrorResponse
 	// JSON503 the response for an HTTP 503 `application/json` response
-	JSON503 *ImportingResponse
+	JSON503 *ServiceUnavailableResponse
 	// Headers503 the parsed response headers for an HTTP 503 response
 	Headers503 *ScheduleKeyDeletionResponse503Headers
 }
@@ -3505,7 +3478,7 @@ func (r ScheduleKeyDeletionResponse) GetJSON500() *InternalServerErrorResponse {
 }
 
 // GetJSON503 returns the response for an HTTP 503 `application/json` response
-func (r ScheduleKeyDeletionResponse) GetJSON503() *ImportingResponse {
+func (r ScheduleKeyDeletionResponse) GetJSON503() *ServiceUnavailableResponse {
 	return r.JSON503
 }
 
@@ -4039,7 +4012,7 @@ func (c *ClientWithResponses) ListKeysWithResponse(ctx context.Context, params *
 
 // CreateKeyWithBodyWithResponse Create key
 //
-// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4054,7 +4027,7 @@ func (c *ClientWithResponses) CreateKeyWithBodyWithResponse(ctx context.Context,
 
 // CreateKeyWithResponse Create key
 //
-// Create a key in a vault. The key is a child of the vault, so its organisation, project and region come from the vault. The create reserves one unit of the identity quota kmskeys, and a project past its quota refuses with 403. The create is asynchronous and answers 202 with status.state creating and metadata.provisioningStatus pending. The key becomes enabled once its region reports the first version created. protectionMode hsm and external, and origin imported, are reserved and refused with 422 and reason not_available. A vault the caller cannot read returns 404; a vault being deleted refuses with 409. While the vault's region is importing its state after a restore of kms-core, the create refuses with 503 and reason importing. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second key and reserves a second kmskeys quota unit. A client must not retry a create blindly; it reconciles by calling listKeys and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a key in a vault. The key takes its organisation, project and region from the vault. Each key uses one unit of the project's kmskeys quota; a project at its quota is refused with 403. The key is created asynchronously: status.state reads creating until its first version is ready, then enabled. A vault the caller cannot read returns 404, and a vault being deleted is refused with 409. Create is not idempotent, and retrying after a lost response creates a second key. Set a tag with a unique value on each request, and after a lost response list keys and match on that tag before retrying.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4069,7 +4042,7 @@ func (c *ClientWithResponses) CreateKeyWithResponse(ctx context.Context, body Cr
 
 // GetKeyWithResponse Get key
 //
-// Get a key with its lifecycle state, whether its region has realised its latest change (metadata.provisioningStatus), its destruction hold reason and its crypto-erase status.
+// Get a key with its state, rotation, deletion schedule and destruction status.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4084,7 +4057,7 @@ func (c *ClientWithResponses) GetKeyWithResponse(ctx context.Context, keyID KeyI
 
 // UpdateKeyWithBodyWithResponse Update key
 //
-// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4099,7 +4072,7 @@ func (c *ClientWithResponses) UpdateKeyWithBodyWithResponse(ctx context.Context,
 
 // UpdateKeyWithResponse Update key
 //
-// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and desired state are not writable here; lifecycle changes use the key actions. The request replaces the whole writable state, so an omitted rotation sets the period to its default, 90 days, and an omitted description or tags clears them. A deleted key refuses the update with 409.
+// Replace a key's name, description, tags and rotation period. Algorithm, protection mode, vault and state cannot change here; the key actions change state. The request replaces every writable field, so an omitted rotation resets the period to the default of 90 days, and an omitted description or tags clears them. A deleted key is refused with 409.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4114,7 +4087,7 @@ func (c *ClientWithResponses) UpdateKeyWithResponse(ctx context.Context, keyID K
 
 // CancelKeyDeletionWithResponse Cancel key deletion
 //
-// Ask for a key whose desired state is pendingDeletion to leave the deletion track. The desired state becomes disabled, never enabled, and kms-core's controller moves the key to disabled, or to creating when no version of the key was ever realised, and then to disabled once one is; enableKey serves it again. A key whose desired state is not pendingDeletion refuses with 409, and so does a key whose state is already deleted; deletion is then irreversible.
+// Cancel a key's scheduled deletion. The key returns to disabled, through creating if its first version is not yet ready, and enableKey makes it usable again. A key not pending deletion, or already deleted, is refused with 409.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4129,7 +4102,7 @@ func (c *ClientWithResponses) CancelKeyDeletionWithResponse(ctx context.Context,
 
 // DisableKeyWithResponse Disable key
 //
-// Ask for the key to be disabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is enabled is accepted. The key's region refuses every cryptographic call for it once the change reaches its replicas, within 60 seconds of acceptance while kms-core reaches the region, under the published disable bound (docs/architecture/safety-contract.md#published-disable-bound), the sum of 20 seconds to apply the change to the region, 10 seconds of watch delivery and 30 seconds of clock skew. metadata.provisioningStatus reads provisioning until the region realises the change, and status.effectiveBy gives the time by which NKS Secret writes stop, 4 minutes 10 seconds after the apply commits. A key whose desired state is already disabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+// Disable a key so it can no longer be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. The change is asynchronous and metadata.provisioningStatus reads provisioning while it is in progress. Once the change is applied in the key's region, status.effectiveBy gives the time by which the disable normally has fully taken effect. If the key's requested state is already disabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4144,7 +4117,7 @@ func (c *ClientWithResponses) DisableKeyWithResponse(ctx context.Context, keyID 
 
 // EnableKeyWithResponse Enable key
 //
-// Ask for the key to be enabled. kms-core judges the call against the key's desired state, never its realised state, which lags it. A key whose desired state is disabled is accepted, and kms-core's controller then enables it, or keeps it creating until a version is realised. A key whose desired state is already enabled returns 202 with no change. A key whose desired state is pendingDeletion, or whose state is deleted, refuses with 409.
+// Enable a key so it can be used for cryptographic operations. The call is checked against spec.desiredState, the state most recently requested. A disabled key is enabled asynchronously; a key whose first version is not yet ready stays creating until it is. If the key's requested state is already enabled, the call returns 202 with no change. A key pending deletion or deleted is refused with 409; cancel the deletion first.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4159,7 +4132,7 @@ func (c *ClientWithResponses) EnableKeyWithResponse(ctx context.Context, keyID K
 
 // RotateKeyWithBodyWithResponse Rotate key
 //
-// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4174,7 +4147,7 @@ func (c *ClientWithResponses) RotateKeyWithBodyWithResponse(ctx context.Context,
 
 // RotateKeyWithResponse Rotate key
 //
-// Request a new version of an enabled key, which the region mints once it applies the request; if the region observes the key disabled first, it discards the request unminted. A key that is not enabled refuses with 409. status.pendingRotations counts the requests not yet answered. Each call counts against the key's lifetime manual-rotation cap of 25 calls, status.manualRotations, and the key holds at most 250 versions and unanswered requests together; past either the call refuses with 422 and reason rotation_cap_exceeded. A rotate whose key's newest rotation is younger than the retry window, 30 seconds, refuses with 422 and reason rotation_retry_window, so a retried rotate requests no second rotation; re-read the key, the first call may already have requested its rotation. origin imported is reserved and refused with 422 and reason not_available.
+// Create a new version of an enabled key, which becomes the current version for new encryption. Rotation is asynchronous; status.pendingRotations counts rotations not yet complete, and a rotation still pending when the key is disabled is discarded. A key that is not enabled is refused with 409. A key allows 25 manual rotations in its lifetime and holds at most 250 versions; past either limit the call is refused with 422 and reason rotation_cap_exceeded. A call within 30 seconds of the previous rotateKey call is refused with 422 and reason rotation_retry_window, so a retried call never rotates twice; re-read the key to see whether the earlier call rotated it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4189,7 +4162,7 @@ func (c *ClientWithResponses) RotateKeyWithResponse(ctx context.Context, keyID K
 
 // ScheduleKeyDeletionWithBodyWithResponse Schedule key deletion
 //
-// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4204,7 +4177,7 @@ func (c *ClientWithResponses) ScheduleKeyDeletionWithBodyWithResponse(ctx contex
 
 // ScheduleKeyDeletionWithResponse Schedule key deletion
 //
-// Move a key whose desired state is enabled or disabled to pendingDeletion with a window of 7 to 30 days; a key whose desired state is already pendingDeletion, or whose state is deleted, refuses with 409. The key refuses every cryptographic call from then on. When the window passes and the key has no reference, kms-core moves the key to deleted; a referenced key stays pendingDeletion, cancellable, until its references are gone. The region destroys its material only after its own clock, a confirmation and its destruction cap, and never while the key carries a reference. A referenced key is accepted. The request must set acknowledgeLossOfAccess, which states that every consumer referencing the key loses access and that its etcd snapshots under the key become unrestorable; without it the call refuses with 422 and reason deletion_not_acknowledged, listing the key's references. There is no earlier destruction.
+// Schedule a key's deletion after a waiting period of 7 to 30 days. The key moves to pendingDeletion and can no longer be used for cryptographic operations; once the change is applied in the key's region, status.effectiveBy gives the time by which this normally has fully taken effect. Until status.deletion.cancelDeadline, cancelKeyDeletion cancels the deletion. After the waiting period the key is deleted, unless a consumer still references it; then it stays pendingDeletion, and cancellable, until its references are removed. Deletion is irreversible. Every consumer that references the key loses access, and data encrypted under the key, including NKS cluster etcd snapshots taken under the key, becomes unrecoverable. The request must set acknowledgeLossOfAccess to true; otherwise it is refused with 422 and reason deletion_not_acknowledged, and the error description lists the key's references. A key already pending deletion or deleted is refused with 409. A key cannot be deleted without a waiting period.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4219,7 +4192,7 @@ func (c *ClientWithResponses) ScheduleKeyDeletionWithResponse(ctx context.Contex
 
 // ListKeyVersionsWithResponse List key versions
 //
-// List every version of a key the region has observed, oldest first. Versions are read-only and kept until the key is destroyed.
+// List a key's versions, oldest first. Versions are read-only.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4249,7 +4222,7 @@ func (c *ClientWithResponses) ListVaultsWithResponse(ctx context.Context, params
 
 // CreateVaultWithBodyWithResponse Create vault
 //
-// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4264,7 +4237,7 @@ func (c *ClientWithResponses) CreateVaultWithBodyWithResponse(ctx context.Contex
 
 // CreateVaultWithResponse Create vault
 //
-// Create a vault in a region for a project. The vault is a root resource, so the request names its organisation and project. The create reserves one unit of the identity quota kmsvaults, and a project past its quota refuses with 403. The create is asynchronous, as UNI's are, and answers 202 with metadata.provisioningStatus pending; the vault's region then provisions its OpenBao namespace whether or not it holds a key, after which metadata.provisioningStatus reads provisioned. A region where nscale KMS is not deployed refuses with 422 and reason not_available. A create is not idempotent; every accepted create mints a fresh ID, and a name is a label, not an identity, so names need not be unique. A POST retried after a lost reply creates a second vault and reserves a second kmsvaults quota unit. A client must not retry a create blindly; it reconciles by calling listVaults and matching the name and tags it set, as with nks-core's cluster create. A client should set a tag of its own with a unique value on every create, so the reconcile finds exactly its resource.
+// Create a vault in a region for a project. Each vault uses one unit of the project's kmsvaults quota; a project at its quota is refused with 403. A region where KMS is not available is refused with 422 and reason not_available. The vault is created asynchronously: metadata.provisioningStatus reads pending until the vault is ready, then provisioned. Create is not idempotent, and retrying after a lost response creates a second vault. Set a tag with a unique value on each request, and after a lost response list vaults and match on that tag before retrying.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4279,7 +4252,7 @@ func (c *ClientWithResponses) CreateVaultWithResponse(ctx context.Context, body 
 
 // DeleteVaultWithResponse Delete vault
 //
-// Delete a vault. The call succeeds only when every key in the vault has status.state deleted, and otherwise refuses with 409, whose description names how many keys are not yet deleted. Each key must first be scheduled for deletion with scheduleKeyDeletion and reach deleted, so a vault outlives its keys by their deletion windows, 7 to 30 days after each key's schedule, and for as long as any key keeps a reference. Until the vault's deletion is requested the vault is untouched, so a key pending deletion in it stays cancellable. The call itself removes nothing in the region. The vault then reads as deprovisioning until every key in it is destroyed and the region has removed its OpenBao namespace after a removal delay, or at once for a vault whose namespace never held key material, which status.removedAt records; until then the vault keeps its kmsvaults quota allocation, and afterwards it reads 404. Its ID is never reused. A repeated call on a vault being deleted returns 202.
+// Delete a vault. Every key in the vault must be deleted first, with scheduleKeyDeletion and its waiting period; otherwise the call is refused with 409 and the error description says how many keys remain. The vault then reads deprovisioning until its deletion completes, keeps its kmsvaults quota unit until then, and afterwards returns 404. Vault IDs are never reused. Repeating the call on a vault being deleted returns 202.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4294,7 +4267,7 @@ func (c *ClientWithResponses) DeleteVaultWithResponse(ctx context.Context, vault
 
 // GetVaultWithResponse Get vault
 //
-// Get a vault. A vault being deleted stays readable with metadata.provisioningStatus deprovisioning until its region has removed its namespace.
+// Get a vault. A vault being deleted reads deprovisioning until its deletion completes.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4309,7 +4282,7 @@ func (c *ClientWithResponses) GetVaultWithResponse(ctx context.Context, vaultID 
 
 // UpdateVaultWithBodyWithResponse Update vault
 //
-// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4324,7 +4297,7 @@ func (c *ClientWithResponses) UpdateVaultWithBodyWithResponse(ctx context.Contex
 
 // UpdateVaultWithResponse Update vault
 //
-// Replace a vault's name, description and tags. The region and the owning project are immutable. A vault being deleted refuses the update with 409.
+// Replace a vault's name, description and tags. The region and project cannot change. A vault being deleted is refused with 409.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4469,7 +4442,7 @@ func ParseCreateKeyResponse(rsp *http.Response) (*CreateKeyResponse, error) {
 		response.JSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ImportingResponse
+		var dest ServiceUnavailableResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -4703,7 +4676,7 @@ func ParseCancelKeyDeletionResponse(rsp *http.Response) (*CancelKeyDeletionRespo
 		response.JSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ImportingResponse
+		var dest ServiceUnavailableResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -4791,7 +4764,7 @@ func ParseDisableKeyResponse(rsp *http.Response) (*DisableKeyResponse, error) {
 		response.JSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ImportingResponse
+		var dest ServiceUnavailableResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -4879,7 +4852,7 @@ func ParseEnableKeyResponse(rsp *http.Response) (*EnableKeyResponse, error) {
 		response.JSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ImportingResponse
+		var dest ServiceUnavailableResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -4981,7 +4954,7 @@ func ParseRotateKeyResponse(rsp *http.Response) (*RotateKeyResponse, error) {
 		response.JSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ImportingResponse
+		var dest ServiceUnavailableResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -5083,7 +5056,7 @@ func ParseScheduleKeyDeletionResponse(rsp *http.Response) (*ScheduleKeyDeletionR
 		response.JSON500 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
-		var dest ImportingResponse
+		var dest ServiceUnavailableResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

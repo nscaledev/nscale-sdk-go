@@ -20,8 +20,6 @@ Published specs are bundled — every `$ref` is dereferenced before publication 
 
 **⚠️ Unstable:** The Reservation and KMS clients track their service's `main` branch, because neither has cut a stable release yet. Every other package tracks a tagged release. Expect the Reservation and KMS surfaces to change without a version bump.
 
-**Pre-publication:** The KMS spec is not yet published in `nscaledev/openapi`. Until it is, `kms/openapi.yaml` is the bundled customer spec from the KMS service repository, and `just sync kms` and `just drift` cannot fetch it.
-
 ## Install
 
     go get github.com/nscaledev/nscale-sdk-go@latest

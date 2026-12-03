@@ -1,14 +1,8 @@
 openapi: 3.0.3
 info:
   title: nscale KMS API
-  description: |-
-    The nscale KMS API manages customer key vaults, keys and their lifecycle.
-    Customer intent lives in the global
-    kms-core service; key material, key-state enforcement and every
-    cryptographic call stay in the key's region. Cryptographic operations are
-    not part of this API. Normative rules are the r[kms-svc.*] rules of
-    docs/architecture/safety-contract.md; docs/architecture/customer-api.md
-    maps every operation and field to them.
+  description: The nscale KMS API manages key vaults, customer-managed keys and
+    their lifecycle. Cryptographic operations are not part of this API.
   version: 0.1.0
 tags:
   - name: Vaults
@@ -46,22 +40,15 @@ paths:
           $ref: "#/components/responses/internalServerErrorResponse"
     post:
       operationId: createVault
-      description: Create a vault in a region for a project. The vault is a root
-        resource, so the request names its organisation and project. The create
-        reserves one unit of the identity quota kmsvaults, and a project past
-        its quota refuses with 403. The create is asynchronous, as UNI's are,
-        and answers 202 with metadata.provisioningStatus pending; the vault's
-        region then provisions its OpenBao namespace whether or not it holds a
-        key, after which metadata.provisioningStatus reads provisioned. A region
-        where nscale KMS is not deployed refuses with 422 and reason
-        not_available. A create is not idempotent; every accepted create mints a
-        fresh ID, and a name is a label, not an identity, so names need not be
-        unique. A POST retried after a lost reply creates a second vault and
-        reserves a second kmsvaults quota unit. A client must not retry a create
-        blindly; it reconciles by calling listVaults and matching the name and
-        tags it set, as with nks-core's cluster create. A client should set a
-        tag of its own with a unique value on every create, so the reconcile
-        finds exactly its resource.
+      description: "Create a vault in a region for a project. Each vault uses one unit
+        of the project's kmsvaults quota; a project at its quota is refused with
+        403. A region where KMS is not available is refused with 422 and reason
+        not_available. The vault is created asynchronously:
+        metadata.provisioningStatus reads pending until the vault is ready, then
+        provisioned. Create is not idempotent, and retrying after a lost
+        response creates a second vault. Set a tag with a unique value on each
+        request, and after a lost response list vaults and match on that tag
+        before retrying."
       summary: Create vault
       tags:
         - Vaults
@@ -92,9 +79,8 @@ paths:
       - $ref: "#/components/parameters/vaultIDParameter"
     get:
       operationId: getVault
-      description: Get a vault. A vault being deleted stays readable with
-        metadata.provisioningStatus deprovisioning until its region has removed
-        its namespace.
+      description: Get a vault. A vault being deleted reads deprovisioning until its
+        deletion completes.
       summary: Get vault
       tags:
         - Vaults
@@ -115,9 +101,8 @@ paths:
           $ref: "#/components/responses/internalServerErrorResponse"
     put:
       operationId: updateVault
-      description: Replace a vault's name, description and tags. The region and the
-        owning project are immutable. A vault being deleted refuses the update
-        with 409.
+      description: Replace a vault's name, description and tags. The region and
+        project cannot change. A vault being deleted is refused with 409.
       summary: Update vault
       tags:
         - Vaults
@@ -144,21 +129,13 @@ paths:
           $ref: "#/components/responses/internalServerErrorResponse"
     delete:
       operationId: deleteVault
-      description: Delete a vault. The call succeeds only when every key in the vault
-        has status.state deleted, and otherwise refuses with 409, whose
-        description names how many keys are not yet deleted. Each key must first
-        be scheduled for deletion with scheduleKeyDeletion and reach deleted, so
-        a vault outlives its keys by their deletion windows, 7 to 30 days after
-        each key's schedule, and for as long as any key keeps a reference. Until
-        the vault's deletion is requested the vault is untouched, so a key
-        pending deletion in it stays cancellable. The call itself removes
-        nothing in the region. The vault then reads as deprovisioning until
-        every key in it is destroyed and the region has removed its OpenBao
-        namespace after a removal delay, or at once for a vault whose namespace
-        never held key material, which status.removedAt records; until then the
-        vault keeps its kmsvaults quota allocation, and afterwards it reads 404.
-        Its ID is never reused. A repeated call on a vault being deleted returns
-        202.
+      description: Delete a vault. Every key in the vault must be deleted first, with
+        scheduleKeyDeletion and its waiting period; otherwise the call is
+        refused with 409 and the error description says how many keys remain.
+        The vault then reads deprovisioning until its deletion completes, keeps
+        its kmsvaults quota unit until then, and afterwards returns 404. Vault
+        IDs are never reused. Repeating the call on a vault being deleted
+        returns 202.
       summary: Delete vault
       tags:
         - Vaults
@@ -208,25 +185,15 @@ paths:
           $ref: "#/components/responses/internalServerErrorResponse"
     post:
       operationId: createKey
-      description: Create a key in a vault. The key is a child of the vault, so its
-        organisation, project and region come from the vault. The create
-        reserves one unit of the identity quota kmskeys, and a project past its
-        quota refuses with 403. The create is asynchronous and answers 202 with
-        status.state creating and metadata.provisioningStatus pending. The key
-        becomes enabled once its region reports the first version created.
-        protectionMode hsm and external, and origin imported, are reserved and
-        refused with 422 and reason not_available. A vault the caller cannot
-        read returns 404; a vault being deleted refuses with 409. While the
-        vault's region is importing its state after a restore of kms-core, the
-        create refuses with 503 and reason importing. A create is not
-        idempotent; every accepted create mints a fresh ID, and a name is a
-        label, not an identity, so names need not be unique. A POST retried
-        after a lost reply creates a second key and reserves a second kmskeys
-        quota unit. A client must not retry a create blindly; it reconciles by
-        calling listKeys and matching the name and tags it set, as with
-        nks-core's cluster create. A client should set a tag of its own with a
-        unique value on every create, so the reconcile finds exactly its
-        resource.
+      description: "Create a key in a vault. The key takes its organisation, project
+        and region from the vault. Each key uses one unit of the project's
+        kmskeys quota; a project at its quota is refused with 403. The key is
+        created asynchronously: status.state reads creating until its first
+        version is ready, then enabled. A vault the caller cannot read returns
+        404, and a vault being deleted is refused with 409. Create is not
+        idempotent, and retrying after a lost response creates a second key. Set
+        a tag with a unique value on each request, and after a lost response
+        list keys and match on that tag before retrying."
       summary: Create key
       tags:
         - Keys
@@ -254,17 +221,15 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerErrorResponse"
         "503":
-          $ref: "#/components/responses/importingResponse"
+          $ref: "#/components/responses/serviceUnavailableResponse"
   /api/v2/keys/{keyID}:
-    description: Manages one key. Keys have no DELETE operation; scheduleKeyDeletion
-      is the only route to deletion.
+    description: Manages one key. A key is deleted only through scheduleKeyDeletion.
     parameters:
       - $ref: "#/components/parameters/keyIDParameter"
     get:
       operationId: getKey
-      description: Get a key with its lifecycle state, whether its region has realised
-        its latest change (metadata.provisioningStatus), its destruction hold
-        reason and its crypto-erase status.
+      description: Get a key with its state, rotation, deletion schedule and
+        destruction status.
       summary: Get key
       tags:
         - Keys
@@ -286,11 +251,11 @@ paths:
     put:
       operationId: updateKey
       description: Replace a key's name, description, tags and rotation period.
-        Algorithm, protection mode, vault and desired state are not writable
-        here; lifecycle changes use the key actions. The request replaces the
-        whole writable state, so an omitted rotation sets the period to its
-        default, 90 days, and an omitted description or tags clears them. A
-        deleted key refuses the update with 409.
+        Algorithm, protection mode, vault and state cannot change here; the key
+        actions change state. The request replaces every writable field, so an
+        omitted rotation resets the period to the default of 90 days, and an
+        omitted description or tags clears them. A deleted key is refused with
+        409.
       summary: Update key
       tags:
         - Keys
@@ -321,8 +286,7 @@ paths:
       - $ref: "#/components/parameters/keyIDParameter"
     get:
       operationId: listKeyVersions
-      description: List every version of a key the region has observed, oldest first.
-        Versions are read-only and kept until the key is destroyed.
+      description: List a key's versions, oldest first. Versions are read-only.
       summary: List key versions
       tags:
         - Key Versions
@@ -347,19 +311,16 @@ paths:
       - $ref: "#/components/parameters/keyIDParameter"
     post:
       operationId: rotateKey
-      description: Request a new version of an enabled key, which the region mints
-        once it applies the request; if the region observes the key disabled
-        first, it discards the request unminted. A key that is not enabled
-        refuses with 409. status.pendingRotations counts the requests not yet
-        answered. Each call counts against the key's lifetime manual-rotation
-        cap of 25 calls, status.manualRotations, and the key holds at most 250
-        versions and unanswered requests together; past either the call refuses
-        with 422 and reason rotation_cap_exceeded. A rotate whose key's newest
-        rotation is younger than the retry window, 30 seconds, refuses with 422
-        and reason rotation_retry_window, so a retried rotate requests no second
-        rotation; re-read the key, the first call may already have requested its
-        rotation. origin imported is reserved and refused with 422 and reason
-        not_available.
+      description: Create a new version of an enabled key, which becomes the current
+        version for new encryption. Rotation is asynchronous;
+        status.pendingRotations counts rotations not yet complete, and a
+        rotation still pending when the key is disabled is discarded. A key that
+        is not enabled is refused with 409. A key allows 25 manual rotations in
+        its lifetime and holds at most 250 versions; past either limit the call
+        is refused with 422 and reason rotation_cap_exceeded. A call within 30
+        seconds of the previous rotateKey call is refused with 422 and reason
+        rotation_retry_window, so a retried call never rotates twice; re-read
+        the key to see whether the earlier call rotated it.
       summary: Rotate key
       tags:
         - Keys
@@ -387,20 +348,20 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerErrorResponse"
         "503":
-          $ref: "#/components/responses/importingResponse"
+          $ref: "#/components/responses/serviceUnavailableResponse"
   /api/v2/keys/{keyID}/enable:
     description: Enables a key.
     parameters:
       - $ref: "#/components/parameters/keyIDParameter"
     post:
       operationId: enableKey
-      description: Ask for the key to be enabled. kms-core judges the call against the
-        key's desired state, never its realised state, which lags it. A key
-        whose desired state is disabled is accepted, and kms-core's controller
-        then enables it, or keeps it creating until a version is realised. A key
-        whose desired state is already enabled returns 202 with no change. A key
-        whose desired state is pendingDeletion, or whose state is deleted,
-        refuses with 409.
+      description: Enable a key so it can be used for cryptographic operations. The
+        call is checked against spec.desiredState, the state most recently
+        requested. A disabled key is enabled asynchronously; a key whose first
+        version is not yet ready stays creating until it is. If the key's
+        requested state is already enabled, the call returns 202 with no change.
+        A key pending deletion or deleted is refused with 409; cancel the
+        deletion first.
       summary: Enable key
       tags:
         - Keys
@@ -422,27 +383,21 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerErrorResponse"
         "503":
-          $ref: "#/components/responses/importingResponse"
+          $ref: "#/components/responses/serviceUnavailableResponse"
   /api/v2/keys/{keyID}/disable:
     description: Disables a key.
     parameters:
       - $ref: "#/components/parameters/keyIDParameter"
     post:
       operationId: disableKey
-      description: Ask for the key to be disabled. kms-core judges the call against
-        the key's desired state, never its realised state, which lags it. A key
-        whose desired state is enabled is accepted. The key's region refuses
-        every cryptographic call for it once the change reaches its replicas,
-        within 60 seconds of acceptance while kms-core reaches the region, under
-        the published disable bound
-        (docs/architecture/safety-contract.md#published-disable-bound), the sum
-        of 20 seconds to apply the change to the region, 10 seconds of watch
-        delivery and 30 seconds of clock skew. metadata.provisioningStatus reads
-        provisioning until the region realises the change, and
-        status.effectiveBy gives the time by which NKS Secret writes stop, 4
-        minutes 10 seconds after the apply commits. A key whose desired state is
-        already disabled returns 202 with no change. A key whose desired state
-        is pendingDeletion, or whose state is deleted, refuses with 409.
+      description: Disable a key so it can no longer be used for cryptographic
+        operations. The call is checked against spec.desiredState, the state
+        most recently requested. The change is asynchronous and
+        metadata.provisioningStatus reads provisioning while it is in progress.
+        Once the change is applied in the key's region, status.effectiveBy gives
+        the time by which the disable normally has fully taken effect. If the
+        key's requested state is already disabled, the call returns 202 with no
+        change. A key pending deletion or deleted is refused with 409.
       summary: Disable key
       tags:
         - Keys
@@ -464,27 +419,28 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerErrorResponse"
         "503":
-          $ref: "#/components/responses/importingResponse"
+          $ref: "#/components/responses/serviceUnavailableResponse"
   /api/v2/keys/{keyID}/scheduledeletion:
     description: Schedules a key's deletion.
     parameters:
       - $ref: "#/components/parameters/keyIDParameter"
     post:
       operationId: scheduleKeyDeletion
-      description: Move a key whose desired state is enabled or disabled to
-        pendingDeletion with a window of 7 to 30 days; a key whose desired state
-        is already pendingDeletion, or whose state is deleted, refuses with 409.
-        The key refuses every cryptographic call from then on. When the window
-        passes and the key has no reference, kms-core moves the key to deleted;
-        a referenced key stays pendingDeletion, cancellable, until its
-        references are gone. The region destroys its material only after its own
-        clock, a confirmation and its destruction cap, and never while the key
-        carries a reference. A referenced key is accepted. The request must set
-        acknowledgeLossOfAccess, which states that every consumer referencing
-        the key loses access and that its etcd snapshots under the key become
-        unrestorable; without it the call refuses with 422 and reason
-        deletion_not_acknowledged, listing the key's references. There is no
-        earlier destruction.
+      description: Schedule a key's deletion after a waiting period of 7 to 30 days.
+        The key moves to pendingDeletion and can no longer be used for
+        cryptographic operations; once the change is applied in the key's
+        region, status.effectiveBy gives the time by which this normally has
+        fully taken effect. Until status.deletion.cancelDeadline,
+        cancelKeyDeletion cancels the deletion. After the waiting period the key
+        is deleted, unless a consumer still references it; then it stays
+        pendingDeletion, and cancellable, until its references are removed.
+        Deletion is irreversible. Every consumer that references the key loses
+        access, and data encrypted under the key, including NKS cluster etcd
+        snapshots taken under the key, becomes unrecoverable. The request must
+        set acknowledgeLossOfAccess to true; otherwise it is refused with 422
+        and reason deletion_not_acknowledged, and the error description lists
+        the key's references. A key already pending deletion or deleted is
+        refused with 409. A key cannot be deleted without a waiting period.
       summary: Schedule key deletion
       tags:
         - Keys
@@ -512,20 +468,17 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerErrorResponse"
         "503":
-          $ref: "#/components/responses/importingResponse"
+          $ref: "#/components/responses/serviceUnavailableResponse"
   /api/v2/keys/{keyID}/canceldeletion:
     description: Cancels a key's scheduled deletion.
     parameters:
       - $ref: "#/components/parameters/keyIDParameter"
     post:
       operationId: cancelKeyDeletion
-      description: Ask for a key whose desired state is pendingDeletion to leave the
-        deletion track. The desired state becomes disabled, never enabled, and
-        kms-core's controller moves the key to disabled, or to creating when no
-        version of the key was ever realised, and then to disabled once one is;
-        enableKey serves it again. A key whose desired state is not
-        pendingDeletion refuses with 409, and so does a key whose state is
-        already deleted; deletion is then irreversible.
+      description: Cancel a key's scheduled deletion. The key returns to disabled,
+        through creating if its first version is not yet ready, and enableKey
+        makes it usable again. A key not pending deletion, or already deleted,
+        is refused with 409.
       summary: Cancel key deletion
       tags:
         - Keys
@@ -547,7 +500,7 @@ paths:
         "500":
           $ref: "#/components/responses/internalServerErrorResponse"
         "503":
-          $ref: "#/components/responses/importingResponse"
+          $ref: "#/components/responses/serviceUnavailableResponse"
 components:
   parameters:
     vaultIDParameter:
@@ -695,8 +648,7 @@ components:
           schema:
             $ref: "#/components/schemas/vaultV2Read"
     vaultV2CreateAccepted:
-      description: A newly created vault, recorded in global intent, with
-        metadata.provisioningStatus pending until kms-core's first status.
+      description: The new vault, with metadata.provisioningStatus pending.
       headers:
         Location:
           $ref: "#/components/headers/locationHeader"
@@ -726,7 +678,7 @@ components:
               provisioningStatus: provisioned
               provisioningStatusDetail:
                 reason: Provisioned
-                message: the region has realised the latest change
+                message: the latest change is applied
               healthStatus: healthy
             spec:
               vaultId: 3f0d1e9c-5c1a-4a43-9d6e-1b2f0c7e8a11
@@ -739,16 +691,13 @@ components:
               state: disabled
               regionId: uk-lon-1
               currentVersion: 2
-              latestVersion: 2
               manualRotations:
                 used: 1
                 limit: 25
               pendingRotations: 0
               effectiveBy: 2026-10-22T11:04:14Z
     keyV2CreateAccepted:
-      description: A newly created key, recorded in global intent, with status.state
-        creating and metadata.provisioningStatus pending until kms-core's first
-        status.
+      description: The new key, in state creating with metadata.provisioningStatus pending.
       headers:
         Location:
           $ref: "#/components/headers/locationHeader"
@@ -757,10 +706,9 @@ components:
           schema:
             $ref: "#/components/schemas/keyV2Read"
     keyV2Accepted:
-      description: The key action is recorded in global intent and will be applied to
-        the key's region asynchronously. The body is the key with its new
-        desired state and metadata.provisioningStatus provisioning until the
-        region realises the change.
+      description: The key action is accepted and applied asynchronously. The body is
+        the key with its new requested state, and metadata.provisioningStatus
+        reads provisioning until the change is applied.
       content:
         application/json:
           schema:
@@ -787,18 +735,18 @@ components:
             error_description: request body exceeds the maximum allowed size
             trace_id: 57bc14d9bd461f0b5a72db830149b67a
     kmsUnprocessableResponse:
-      description: The request is well formed but kms-core refuses it. The reason
-        field names the refusal; see kmsRefusalReasonV2.
+      description: The request is well formed but cannot be carried out. The reason
+        field gives the cause; see kmsRefusalReasonV2.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/kmsErrorV2"
           examples:
             notAvailable:
-              summary: A reserved value
+              summary: A region without KMS
               value:
                 error: unprocessable_content
-                error_description: protection mode hsm is not available
+                error_description: KMS is not available in region "uk-lon-1"
                 reason: not_available
                 trace_id: 57bc14d9bd461f0b5a72db830149b67a
             deletionNotAcknowledged:
@@ -806,17 +754,15 @@ components:
               value:
                 error: unprocessable_content
                 error_description: "set acknowledgeLossOfAccess: once the key is deleted every
-                  consumer referencing it loses access and every etcd snapshot
-                  taken under it becomes unrestorable; the key's references:
+                  consumer that references it loses access and data encrypted
+                  under it, including NKS cluster etcd snapshots taken under the
+                  key, becomes unrecoverable; the key's references:
                   clusters.nks.nscale.com/7c1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"
                 reason: deletion_not_acknowledged
                 trace_id: 57bc14d9bd461f0b5a72db830149b67a
-    importingResponse:
-      description: kms-core has not finished importing the key's region's state after
-        a restore of kms-core (importing). Until the import completes, kms-core
-        accepts no lifecycle call, rotation, key creation or reference call for
-        a key of that region. kms-core wrote nothing; retry after the time
-        given.
+    serviceUnavailableResponse:
+      description: The key's region is temporarily not accepting changes to its keys.
+        Nothing was changed; retry after the time given.
       headers:
         Retry-After:
           $ref: "#/components/headers/retryAfterHeader"
@@ -826,9 +772,9 @@ components:
             $ref: "#/components/schemas/kmsErrorV2"
           example:
             error: service_unavailable
-            error_description: the region is importing its state after a restore; retry
-              after the time given
-            reason: importing
+            error_description: the key's region is not accepting changes at the moment;
+              retry after the time given
+            reason: temporarily_unavailable
             retryAfter: 2026-10-22T11:00:30Z
             trace_id: 57bc14d9bd461f0b5a72db830149b67a
     badRequestResponse:
@@ -920,7 +866,7 @@ components:
       type: string
       format: uuid
     keyStateV2:
-      description: A key's realised lifecycle state (KeyState).
+      description: A key's current lifecycle state.
       type: string
       enum:
         - creating
@@ -929,85 +875,73 @@ components:
         - pendingDeletion
         - deleted
     keyDesiredStateV2:
-      description: The lifecycle state the customer's latest accepted call asked for
-        (KeyDesiredState). kms-core judges each lifecycle call against it and
-        realises it in the key's realised state.
+      description: The lifecycle state most recently requested for the key. Key
+        actions are checked against it, and status.state follows it.
       type: string
       enum:
         - enabled
         - disabled
         - pendingDeletion
     protectionModeV2:
-      description: Where a key's material is protected (ProtectionMode). hsm and
-        external are reserved and refused with reason not_available.
+      description: Where a key's material is protected.
       type: string
       enum:
         - software
-        - hsm
-        - external
     algorithmV2:
-      description: A key's algorithm (Algorithm).
+      description: A key's algorithm.
       type: string
       enum:
         - aes256Gcm
     versionOriginV2:
-      description: Where a key version's material came from (VersionOrigin). imported
-        is reserved and refused with reason not_available.
+      description: Where a key version's material comes from.
       type: string
       enum:
         - generated
-        - imported
     keyVersionPhaseV2:
-      description: A key version's realisation in its region (KeyVersionPhase).
-        pending means the version is not yet observed in its region. lost means
-        the region lacks the version's material after a restore or recovery; it
-        is never recreated, and ciphertext under it cannot be decrypted.
+      description: A key version's state. pending means the version is not yet ready.
+        created means it is ready. lost means its material is no longer
+        available; it is never recreated, and data encrypted under it cannot be
+        decrypted.
       type: string
       enum:
         - pending
         - created
         - lost
     heldReasonV2:
-      description: Why the region holds a deleted key's destruction (HeldReason). A
-        held key serves nothing; a hold delays only crypto-erase. keyInUse also
-        marks a pendingDeletion key past its window that still has a reference,
-        which stays cancellable until its references are gone.
+      description: Why a key's material is not yet destroyed. window means the
+        deletion's waiting period has not yet passed. keyInUse means consumers
+        still reference a pendingDeletion key past its waiting period; it stays
+        cancellable until its references are removed. processing means nscale is
+        completing the destruction. A deleted key cannot be used while its
+        destruction is pending.
       type: string
       enum:
-        - noObservation
         - window
-        - noConfirmation
-        - rateCap
-        - destructionHold
-        - notArmed
-        - quarantined
         - keyInUse
+        - processing
     kmsRefusalReasonV2:
       description: >-
-        A typed kms-core refusal.
+        Why KMS refused the request.
 
-        not_available: a reserved value (hsm, external, imported), or a region
-        where nscale KMS is not deployed.
+        not_available: KMS is not available in the region, or the request asks
+        for a capability KMS does not offer.
 
         deletion_not_acknowledged: the deletion request does not set
-        acknowledgeLossOfAccess, which states that every consumer referencing
-        the key, listed in the description, loses access and that its etcd
-        snapshots under the key become unrestorable.
+        acknowledgeLossOfAccess; the error description lists the key's
+        references.
 
-        reference_cap_exceeded: the key already holds 1000 references.
+        reference_cap_exceeded: the key already has 1000 references.
 
-        rotation_cap_exceeded: the key has spent its lifetime manual-rotation
-        cap of 25 calls, or holds 250 versions and unanswered rotation requests
-        together.
+        rotation_cap_exceeded: the key has used its 25 manual rotations, or
+        holds 250 versions including rotations in progress.
 
-        rotation_retry_window: the key's newest rotation is younger than the
-        retry window, so a retried rotate requests no second rotation; nothing
-        was written, and the first call may already have requested its rotation.
+        rotation_retry_window: the previous rotateKey call was less than 30
+        seconds ago; nothing was changed, and an earlier call may already have
+        rotated the key.
 
-        importing: kms-core has not finished importing the key's region's state
-        after a restore of kms-core, and a lifecycle call, rotation, key
-        creation or reference call waits until the import completes; retry after
-        the time given.
+        temporarily_unavailable: the key's region is temporarily not accepting
+        changes to its keys; nothing was changed, and a retry after the time
+        given can succeed.
       type: string
       enum:
         - not_available
@@ -1015,10 +949,9 @@ components:
         - rotation_cap_exceeded
         - rotation_retry_window
         - reference_cap_exceeded
-        - importing
+        - temporarily_unavailable
     kmsErrorV2:
-      description: A typed kms-core refusal. It carries the UNI error fields, error,
-        error_description and trace_id, plus a machine-readable reason.
+      description: "A KMS refusal: the standard error fields and a machine-readable reason."
       type: object
       required:
         - error
@@ -1040,7 +973,8 @@ components:
         reason:
           $ref: "#/components/schemas/kmsRefusalReasonV2"
         retryAfter:
-          description: For importing, the time after which a retry can succeed.
+          description: For temporarily_unavailable, the time after which a retry can
+            succeed.
           type: string
           format: date-time
     vaultV2CreateSpec:
@@ -1059,7 +993,7 @@ components:
           description: The project that owns the vault. Immutable.
           type: string
         regionId:
-          description: The region every key of the vault lives in. Immutable.
+          description: The region the vault and its keys are in. Immutable.
           type: string
     vaultV2Create:
       description: A vault creation request.
@@ -1089,22 +1023,16 @@ components:
         - regionId
       properties:
         regionId:
-          description: The region every key of the vault lives in.
+          description: The region the vault and its keys are in.
           type: string
     vaultV2Status:
-      description: A vault's observed status beyond its metadata.
-        metadata.provisioningStatus and healthStatus, with their details, are
-        the vault's status in its region; a vault being deleted reads
+      description: A vault's status beyond its metadata. A vault being deleted reads
         deprovisioning.
       type: object
       properties:
         removedAt:
-          description: When the region first removed a deleted vault's OpenBao namespace,
-            after every key in the vault was destroyed and the removal delay
-            passed. Backups of the namespace age out within 17 days; its residue
-            on the region's disks is protected by the region's seal key until
-            that residue is bounded. Absent until then, and while it is absent
-            the deleted vault keeps its kmsvaults quota allocation.
+          description: When the vault's deletion completed. Absent until then, and while
+            it is absent the vault keeps its kmsvaults quota unit.
           type: string
           format: date-time
     vaultV2Read:
@@ -1127,26 +1055,26 @@ components:
       items:
         $ref: "#/components/schemas/vaultV2Read"
     keyRotationV2:
-      description: A key's scheduled rotation, as a read returns it. Scheduled
-        rotation does not count against the manual-rotation cap.
+      description: A key's automatic rotation schedule. Automatic rotations do not
+        count towards the manual rotation limit.
       type: object
       properties:
         periodDays:
-          description: Days between scheduled rotations. The region rotates the key once
-            its newest version is older.
+          description: Days between automatic rotations. The key is rotated once its
+            newest version is older than this.
           type: integer
           minimum: 30
           maximum: 3650
           default: 90
     keyRotationV2Write:
-      description: A key's scheduled rotation, as a create or update request sets it.
-        Scheduled rotation does not count against the manual-rotation cap.
+      description: A key's automatic rotation schedule. Automatic rotations do not
+        count towards the manual rotation limit.
       type: object
       additionalProperties: false
       properties:
         periodDays:
-          description: Days between scheduled rotations. The region rotates the key once
-            its newest version is older.
+          description: Days between automatic rotations. The key is rotated once its
+            newest version is older than this.
           type: integer
           minimum: 30
           maximum: 3650
@@ -1216,17 +1144,17 @@ components:
         - windowDays
       properties:
         windowDays:
-          description: Days from the schedule until kms-core moves the key to deleted. The
-            deletion can be cancelled until then.
+          description: The waiting period in days before the key is deleted. The deletion
+            can be cancelled until it ends.
           type: integer
           minimum: 7
           maximum: 30
         acknowledgeLossOfAccess:
-          description: Acknowledges that every consumer referencing the key loses access
-            once it is deleted, and that every etcd snapshot taken under it
-            becomes unrestorable. kms-core keeps no snapshot inventory, so it
-            asks on every key, and refuses with deletion_not_acknowledged unless
-            this is true, listing the key's references.
+          description: Must be true. Confirms that once the key is deleted, every consumer
+            that references it loses access and data encrypted under it,
+            including NKS cluster etcd snapshots taken under the key, becomes
+            unrecoverable. It is required on every deletion, because KMS cannot
+            list all data encrypted under a key.
           type: boolean
     keyDeletionV2:
       description: A key's deletion schedule. Present while the key is pendingDeletion
@@ -1238,20 +1166,17 @@ components:
         - cancelDeadline
       properties:
         windowDays:
-          description: The window in force, the one the customer set; after a restore of
-            kms-core, the longer of the restored and the region's window.
+          description: The waiting period in days, at least the one requested.
           type: integer
         scheduledAt:
-          description: When kms-core moved the key into pendingDeletion. After a restore
-            of kms-core, the import time.
+          description: When the key entered pendingDeletion.
           type: string
           format: date-time
         cancelDeadline:
-          description: scheduledAt plus windowDays. Until then cancelKeyDeletion succeeds;
-            afterwards kms-core moves the key to deleted once it has no
-            reference, and until then the key stays pendingDeletion and
-            cancellable. The region destroys no material before this time and
-            usually some time after it.
+          description: scheduledAt plus windowDays. Until then cancelKeyDeletion succeeds.
+            Afterwards the key is deleted once no consumer references it, and
+            stays cancellable until then. No key material is destroyed before
+            this time.
           type: string
           format: date-time
     keyV2Spec:
@@ -1275,55 +1200,45 @@ components:
         rotation:
           $ref: "#/components/schemas/keyRotationV2"
     manualRotationsV2:
-      description: A key's use of its lifetime manual-rotation cap of 25 calls.
+      description: A key's use of its lifetime limit of 25 manual rotations.
       type: object
       required:
         - used
         - limit
       properties:
         used:
-          description: Manual rotations spent.
+          description: Manual rotations used.
           type: integer
         limit:
-          description: The per-key cap, 25.
+          description: The limit, 25.
           type: integer
     keyDestructionV2:
-      description: The region's destruction of a deleted key's material.
+      description: Destruction of a deleted key's material.
       type: object
       properties:
         heldReason:
           $ref: "#/components/schemas/heldReasonV2"
         destroyedAt:
-          description: When the region's destroy executor recorded the key destroyed,
-            having deleted every version of the key from the region's OpenBao,
-            or found none because the vault's namespace was already removed. A
-            destroyed key is unusable at once. Its material is irrecoverable
-            once its last copy ages out, and until on-disk residue is bounded
-            that residue is protected by the region's seal key. Present only
-            once the region's KeyDestruction records its result.
+          description: When the key's material was destroyed. Absent until then.
           type: string
           format: date-time
     keyEraseV2:
-      description: Crypto-erase of a destroyed key. A destroyed key is unusable at
-        once, and its material is irrecoverable once its last copy ages out.
-        kms-core shows eraseDate only when every copy bound in the safety
-        contract is verified, including the residue on the region's disks; until
-        then eraseVerified is false, only destroyedAt is known, and that residue
-        is protected by the region's seal key, not erased.
+      description: Verification of when every copy of a destroyed key's material,
+        backups included, is erased.
       type: object
       required:
         - eraseVerified
       properties:
         eraseVerified:
-          description: Whether every copy bound is verified.
+          description: Whether the date by which every copy is erased is confirmed.
           type: boolean
         eraseDate:
-          description: The date by which every bounded copy of the key's material has aged
-            out. Present only when eraseVerified is true.
+          description: The date by which every copy of the key's material, backups
+            included, is erased. Present only when eraseVerified is true.
           type: string
           format: date-time
     keyV2Status:
-      description: A key's realised lifecycle and its observed status in its region.
+      description: A key's current state and status.
       type: object
       required:
         - state
@@ -1336,54 +1251,43 @@ components:
         deletion:
           $ref: "#/components/schemas/keyDeletionV2"
         nextRotationTime:
-          description: When the region next rotates the key on its schedule, the rotation
-            period after its newest version's creation. Absent unless the key is
-            enabled and below its version bound of 250, so a disabled or
-            pendingDeletion key carries none.
+          description: When the key is next rotated automatically. Absent unless the key
+            is enabled and holds fewer than 250 versions.
           type: string
           format: date-time
         regionId:
           description: The key's region, from its vault.
           type: string
         currentVersion:
-          description: The highest version the region reports created. Absent until the
-            first version is created.
-          type: integer
-        latestVersion:
-          description: The highest version the region has observed.
+          description: The key's current version, used for new encryption. Absent until
+            the first version is ready.
           type: integer
         manualRotations:
           $ref: "#/components/schemas/manualRotationsV2"
         pendingRotations:
-          description: Accepted rotateKey calls the region has not yet answered. The
-            region answers each by minting a new version, or discards it
-            unminted if it observes the key disabled first.
+          description: Rotations requested with rotateKey that are not yet complete. A
+            rotation still pending when the key is disabled is discarded.
           type: integer
           minimum: 0
         references:
-          description: The consumers that reference the key, such as
-            clusters.nks.nscale.com/<clusterID>. The key's region serves a
-            consumer only while the key carries its reference, and the key's
-            deletion completes only once its references are gone.
+          description: The consumers that use the key, such as
+            clusters.nks.nscale.com/<clusterID>. A consumer can use the key only
+            while it is listed, and the key's deletion completes only once the
+            list is empty.
           type: array
           maxItems: 1000
           items:
             type: string
         effectiveBy:
-          description: "For a key whose latest applied change refuses cryptographic calls,
-            a disable or a deletion, the time by which every consumer of the key
-            stops writing under it: the Secret writes of every NKS cluster that
-            references the key. It is the time the change committed to the
-            region plus 4 minutes 10 seconds, the watch-delivery (10 seconds),
-            NKS host runtime healthy-cache (30 seconds), write-DEK lifetime (3
-            minutes) and clock-skew (30 seconds) rows of the published disable
-            bound
-            (docs/architecture/safety-contract.md#published-disable-bound).
-            Absent while such a change is accepted but not yet applied, when
-            metadata.provisioningStatus reads provisioning, and absent for a key
-            whose latest change serves calls. A stalled watch stretches it by up
-            to the 10-minute coast. Running kube-apiservers keep serving Secrets
-            they already hold until each restarts."
+          description: After a disable or deletion schedule is applied, the time by which
+            it normally has fully taken effect. From then the key is not used
+            for any cryptographic operation, and NKS clusters that reference it
+            have stopped writing Secrets under it; a running cluster keeps
+            serving Secrets it already holds until its API servers restart. The
+            time can be later than when the field appears. Absent until the
+            change is applied in the key's region; metadata.provisioningStatus
+            can still read provisioning for a short time after it appears.
+            Absent while the key's requested state is enabled.
           type: string
           format: date-time
         destruction:
@@ -1410,8 +1314,7 @@ components:
       items:
         $ref: "#/components/schemas/keyV2Read"
     keyVersionV2Read:
-      description: A key version. Version N is a non-exportable key in the region; the
-        API never returns material.
+      description: A key version. Key material is never returned.
       type: object
       required:
         - number
@@ -1421,8 +1324,7 @@ components:
         - current
       properties:
         number:
-          description: The version number, which Transit allocates and never reuses within
-            the key.
+          description: The version number, unique within the key and never reused.
           type: integer
           minimum: 1
         origin:
@@ -1430,12 +1332,11 @@ components:
         phase:
           $ref: "#/components/schemas/keyVersionPhaseV2"
         allocatedAt:
-          description: When Transit created the version, as the region observed it.
+          description: When the version was created.
           type: string
           format: date-time
         current:
-          description: Whether this is the key's current version, the one Encrypt uses by
-            default.
+          description: Whether this is the key's current version, used for new encryption.
           type: boolean
     keyVersionsV2Read:
       description: A key's versions, oldest first.
