@@ -550,6 +550,9 @@ type ClusterCreateSpecV1 struct {
 	// ClusterNetwork Kubernetes cluster pod and service network configuration.
 	ClusterNetwork *ClusterNetworkV1 `json:"clusterNetwork,omitempty"`
 
+	// KmsKeyId Optional ID of a customer-managed KMS key that encrypts the cluster's Kubernetes Secrets and etcd snapshots. Disabling or deleting the key makes the cluster's snapshots unrestorable. The key must be Enabled and belong to the cluster's organization, project and region, and the caller must be able to read it. Immutable after creation, including whether it is set. In preview until customer-managed keys reach general availability.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+
 	// NetworkId Region network ID attached to the cluster.
 	NetworkId string `json:"networkId"`
 
@@ -670,6 +673,9 @@ type ClusterSpecV1 struct {
 	// ClusterNetwork Kubernetes cluster pod and service network configuration.
 	ClusterNetwork *ClusterNetworkV1 `json:"clusterNetwork,omitempty"`
 
+	// KmsKeyId Optional ID of the customer-managed KMS key that encrypts the cluster's Kubernetes Secrets and etcd snapshots. Disabling or deleting the key makes the cluster's snapshots unrestorable. In preview until customer-managed keys reach general availability.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
+
 	// NetworkId Region network ID attached to the cluster.
 	NetworkId string `json:"networkId"`
 
@@ -723,6 +729,9 @@ type ClusterUpdateSpecV1 struct {
 
 	// ClusterNetwork Kubernetes cluster pod and service network configuration.
 	ClusterNetwork *ClusterNetworkV1 `json:"clusterNetwork,omitempty"`
+
+	// KmsKeyId Optional ID of the customer-managed KMS key that encrypts the cluster's Kubernetes Secrets and etcd snapshots. Disabling or deleting the key makes the cluster's snapshots unrestorable. Immutable after creation, including whether it is set. In preview until customer-managed keys reach general availability.
+	KmsKeyId *string `json:"kmsKeyId,omitempty"`
 
 	// NetworkId Region network ID attached to the cluster. Immutable after creation.
 	NetworkId string `json:"networkId"`

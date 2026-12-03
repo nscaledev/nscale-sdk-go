@@ -26,7 +26,9 @@ openapi_ref := env("OPENAPI_REF", "main")
 # <service>/latest/ always mirrors that service's newest stable release, so a
 # sync picks up new releases without editing this list. reservation and kms have
 # not cut a stable release yet, so those clients track their main branch.
-specs := "identity:identity/latest region:region/latest storage:storage/latest compute:compute/latest kubernetes:nks-core/latest kms:kms/main reservation:reservation/main"
+# kubernetes tracks nks-core's main branch until the release carrying kmsKeyId is
+# cut; point it back at nks-core/latest then.
+specs := "identity:identity/latest region:region/latest storage:storage/latest compute:compute/latest kubernetes:nks-core/main kms:kms/main reservation:reservation/main"
 
 _raw := "https://raw.githubusercontent.com/" + openapi_repo + "/" + openapi_ref
 
