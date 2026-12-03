@@ -11,13 +11,16 @@ Each subdirectory is one service. Every client is generated from the canonical s
 | Storage     | `github.com/nscaledev/nscale-sdk-go/storage`     | `storage/latest`           |
 | Compute     | `github.com/nscaledev/nscale-sdk-go/compute`     | `compute/latest`           |
 | Kubernetes  | `github.com/nscaledev/nscale-sdk-go/kubernetes`  | `nks-core/latest`          |
+| KMS         | `github.com/nscaledev/nscale-sdk-go/kms`         | `kms/main`                 |
 | Reservation | `github.com/nscaledev/nscale-sdk-go/reservation` | `reservation/main`         |
 
 Published specs are bundled — every `$ref` is dereferenced before publication — so each package is self-contained and shares no types with the others. There is no `common` package.
 
 **⚠️ Alpha:** The Reservation organization topology API is in alpha. Its endpoints and types may change without notice, so expect bugs and breaking changes.
 
-**⚠️ Unstable:** The Reservation client tracks its service's `main` branch, because Reservation has not cut a stable release yet. Every other package tracks a tagged release. Expect the Reservation surface to change without a version bump.
+**⚠️ Unstable:** The Reservation and KMS clients track their service's `main` branch, because neither has cut a stable release yet. Every other package tracks a tagged release. Expect the Reservation and KMS surfaces to change without a version bump.
+
+**Pre-publication:** The KMS spec is not yet published in `nscaledev/openapi`. Until it is, `kms/openapi.yaml` is the bundled customer spec from the KMS service repository, and `just sync kms` and `just drift` cannot fetch it.
 
 ## Install
 
