@@ -24,9 +24,9 @@ openapi_ref := env("OPENAPI_REF", "main")
 # "<local package>:<spec directory in nscaledev/openapi>".
 #
 # <service>/latest/ always mirrors that service's newest stable release, so a
-# sync picks up new releases without editing this list. reservation has not cut
-# a stable release yet, so that client tracks its main branch.
-specs := "identity:identity/latest region:region/latest storage:storage/latest compute:compute/latest kubernetes:nks-core/latest reservation:reservation/main"
+# sync picks up new releases without editing this list. reservation and kms have
+# not cut a stable release yet, so those clients track their main branch.
+specs := "identity:identity/latest region:region/latest storage:storage/latest compute:compute/latest kubernetes:nks-core/latest kms:kms/main reservation:reservation/main"
 
 _raw := "https://raw.githubusercontent.com/" + openapi_repo + "/" + openapi_ref
 
@@ -48,16 +48,29 @@ sources:
 sync pkg="":
     #!/usr/bin/env bash
     set -euo pipefail
-    matched=0
+    matched=0 failed=()
+    tmp="$(mktemp)"
+    trap 'rm -f "$tmp"' EXIT
     for entry in {{ specs }}; do
         name="${entry%%:*}" path="${entry#*:}"
         if [[ -n "{{ pkg }}" && "$name" != "{{ pkg }}" ]]; then continue; fi
         matched=1
         echo "==> $name <- {{ openapi_repo }}@{{ openapi_ref }}/$path"
-        curl -sfL "{{ _raw }}/$path/openapi.yaml" -o "$name/openapi.yaml"
+        # One missing spec must not stop the packages after it, nor clobber
+        # the vendored copy: fetch aside, and only replace on success.
+        if curl -sfL "{{ _raw }}/$path/openapi.yaml" -o "$tmp"; then
+            cp "$tmp" "$name/openapi.yaml"
+        else
+            echo "    failed to fetch $path/openapi.yaml; kept the vendored copy" >&2
+            failed+=("$name")
+        fi
     done
     if [[ "$matched" == 0 ]]; then
         echo "unknown package '{{ pkg }}'; run 'just sources' for the list" >&2
+        exit 1
+    fi
+    if [[ "${#failed[@]}" -gt 0 ]]; then
+        echo "could not fetch: ${failed[*]}" >&2
         exit 1
     fi
 
