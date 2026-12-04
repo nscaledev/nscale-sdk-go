@@ -10,7 +10,7 @@ Each subdirectory is one service. Every client is generated from the canonical s
 | Region      | `github.com/nscaledev/nscale-sdk-go/region`      | `region/latest`            |
 | Storage     | `github.com/nscaledev/nscale-sdk-go/storage`     | `storage/latest`           |
 | Compute     | `github.com/nscaledev/nscale-sdk-go/compute`     | `compute/latest`           |
-| Kubernetes  | `github.com/nscaledev/nscale-sdk-go/kubernetes`  | `nks-core/latest`          |
+| Kubernetes  | `github.com/nscaledev/nscale-sdk-go/kubernetes`  | `nks-core/main`            |
 | KMS         | `github.com/nscaledev/nscale-sdk-go/kms`         | `kms/main`                 |
 | Reservation | `github.com/nscaledev/nscale-sdk-go/reservation` | `reservation/main`         |
 
